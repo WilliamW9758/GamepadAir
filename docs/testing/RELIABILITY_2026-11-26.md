@@ -28,9 +28,10 @@ Fixed builds installed on the iPhone Air (iPhone18,4) and Mac. Mac uses the HID-
 | iPhone Air USB initial connection | Passed: Mac UI showed Connected and received phone layout |
 | USB unplug/replug | Passed: operator confirmed automatic reconnect |
 | iPhone lock/unlock over USB | Passed: operator confirmed automatic reconnect |
-| Mac actual sleep/wake over USB after fix | Pending |
-| Wi-Fi initial connection and reconnection | Pending |
-| iPhone lock/unlock over Wi-Fi | Pending |
-| Mac actual sleep/wake over Wi-Fi after fix | Pending |
+| Mac actual sleep/wake over USB after fix | Passed: operator confirmed automatic reconnect and working controls |
+| Wi-Fi initial connection | Passed: Bonjour discovery, authenticated connection and phone layout received with USB unplugged |
+| Wi-Fi reconnection | Passed after phone lock and Mac sleep; network-loss recovery still pending |
+| iPhone lock/unlock over Wi-Fi | Passed: operator confirmed automatic reconnect and responsive controls |
+| Mac actual sleep/wake over Wi-Fi after fix | Passed: operator confirmed automatic reconnect and responsive controls |
 
 No layout, pairing credential, marketplace, or production release changes are part of this sprint.
