@@ -17,13 +17,17 @@ Development changes after public build 17; not a release certification.
 
 These use local stream pairs and real Network.framework TLS over loopback. They do not substitute for physical cable, radio, or OS sleep tests.
 
+## Installed test builds
+
+Fixed builds installed on the iPhone Air (iPhone18,4) and Mac. Mac uses the HID-enabled Gamepad configuration; its signature and virtual-controller entitlement were verified. Both use local build number 17 and are development builds, not a new public release. USB connection after installation passed and the phone layout appeared on Mac.
+
 ## Physical checks
 
 | Scenario | Result |
 | --- | --- |
 | iPhone Air USB initial connection | Passed: Mac UI showed Connected and received phone layout |
-| USB unplug/replug | Awaiting operator result |
-| iPhone lock/unlock over USB | Awaiting operator result |
+| USB unplug/replug | Passed: operator confirmed automatic reconnect |
+| iPhone lock/unlock over USB | Passed: operator confirmed automatic reconnect |
 | Mac actual sleep/wake over USB after fix | Pending |
 | Wi-Fi initial connection and reconnection | Pending |
 | iPhone lock/unlock over Wi-Fi | Pending |
