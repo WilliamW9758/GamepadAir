@@ -47,11 +47,15 @@ final class WirelessTests: XCTestCase {
         wait(for: [listening], timeout: 3)
         defer { listener.cancel(); queue.sync { connections.forEach { $0.cancel() } } }
         let port = try XCTUnwrap(listener.port?.rawValue)
-        let client = WiFiLink(host: "127.0.0.1", code: code, port: port)
-        defer { client.interrupt() }
-        try client.prepare(timeout: 3)
-        try client.write(StateFrame.hello)
-        XCTAssertEqual(try client.readExactly(28, timeout: 1), StateFrame(sequence: 0, state: .neutral).encode())
+        // Each reconnect must authenticate again and begin with fresh input.
+        for _ in 0..<3 {
+            let client = WiFiLink(host: "127.0.0.1", code: code, port: port)
+            try client.prepare(timeout: 3)
+            try client.write(StateFrame.hello)
+            XCTAssertEqual(try client.readExactly(28, timeout: 1), StateFrame(sequence: 0, state: .neutral).encode())
+            client.interrupt()
+            XCTAssertThrowsError(try client.readExactly(28, timeout: 1))
+        }
         let wrong = WiFiLink(host: "127.0.0.1", code: "654321", port: port)
         defer { wrong.interrupt() }
         XCTAssertThrowsError(try wrong.prepare(timeout: 2))

@@ -170,6 +170,16 @@ final class HostModel: ObservableObject {
             targetPID = applications.first(where: { $0.bundleIdentifier == bundle })?.processIdentifier
         }
     }
+    func suspendForSleep() {
+        guard running else { return }
+        pendingLibraryCommand = nil; layoutCommandID = nil
+        session?.suspend()
+        update = HostUpdate(message: "Mac asleep · reconnecting after wake", connected: false, state: .neutral, frames: 0)
+    }
+    func resumeAfterWake() {
+        guard running else { return } // An explicit Disconnect must stay disconnected.
+        session?.resume()
+    }
     func stop() {
         pendingLibraryCommand = nil; layoutCommandID = nil
         generation = UUID()
@@ -223,7 +233,8 @@ struct MacGamepadApp: App {
             HostView(model: model)
                 .environmentObject(appUpdater)
                 .onAppear { delegate.stop = model.stop }
-                .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.willSleepNotification)) { _ in model.stop() }
+                .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.willSleepNotification)) { _ in model.suspendForSleep() }
+                .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didWakeNotification)) { _ in model.resumeAfterWake() }
         }.defaultSize(width: 760, height: 740)
         .commands {
             CommandGroup(after: .appInfo) {

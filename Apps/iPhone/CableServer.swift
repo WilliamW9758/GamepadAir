@@ -104,7 +104,10 @@ final class CableServer: ObservableObject {
                 default: break
                 }
             }
-            listener.newConnectionHandler = { [weak self] in self?.accept($0) }
+            listener.newConnectionHandler = { [weak self, weak listener] connection in
+                guard let self, self.listener === listener else { connection.cancel(); return }
+                self.accept(connection)
+            }
             listener.start(queue: .main)
             startHeartbeat()
         } catch { connectionIssue = "Could not start connection: \(error.localizedDescription)"; status = connectionIssue! }

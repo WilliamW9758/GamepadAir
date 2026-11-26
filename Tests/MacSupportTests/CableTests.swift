@@ -9,6 +9,71 @@ final class CableTests: XCTestCase {
         guard socketpair(AF_UNIX, SOCK_STREAM, 0, &fds) == 0 else { throw LinkError.message("socketpair failed") }
         return (StreamSocket(fd: fds[0]), StreamSocket(fd: fds[1]))
     }
+    func testSleepReleasesInputAndWakeReconnectsWithFreshSequence() throws {
+        let (first, phone1) = try pair()
+        let (second, phone2) = try pair()
+        let released = expectation(description: "Sleep releases held input")
+        let reconnected = expectation(description: "Wake accepts sequence zero on a fresh connection")
+        let finished = expectation(description: "Stop finishes session")
+        let sink = RecordingOutput(released: released)
+        let lock = NSLock()
+        var attempts = 0
+        var connections = 0
+        let session = CableSession(connect: {
+            lock.lock(); defer { lock.unlock() }
+            attempts += 1
+            return attempts == 1 ? first : second
+        }, output: { sink }, update: { event in
+            if event.connected && event.frames == 1 {
+                connections += 1
+                if connections == 2 { reconnected.fulfill() }
+            }
+            if event.finished { finished.fulfill() }
+        })
+        session.start()
+        defer { session.stop() }
+        XCTAssertEqual(try phone1.readExactly(StateFrame.hello.count, timeout: 1), StateFrame.hello)
+        var held = GamepadState(); held.set(.south, pressed: true)
+        try phone1.write(StateFrame(sequence: 42, state: held).encode())
+        // Allow the input to arrive before simulating the OS sleep notification.
+        Thread.sleep(forTimeInterval: 0.05)
+        session.suspend()
+        wait(for: [released], timeout: 1)
+        Thread.sleep(forTimeInterval: 1.2) // Longer than retry backoff: asleep must not reconnect.
+        lock.lock(); let sleepingAttempts = attempts; lock.unlock()
+        XCTAssertEqual(sleepingAttempts, 1)
+        session.resume()
+        XCTAssertEqual(try phone2.readExactly(StateFrame.hello.count, timeout: 2), StateFrame.hello)
+        try phone2.write(StateFrame(sequence: 0, state: .neutral).encode())
+        wait(for: [reconnected], timeout: 1)
+        session.stop()
+        wait(for: [finished], timeout: 1)
+        session.resume() // Wake after an explicit disconnect must not restart it.
+        lock.lock(); let stoppedAttempts = attempts; lock.unlock()
+        XCTAssertEqual(stoppedAttempts, 2)
+    }
+
+    func testCableReconnectsAfterPeerClosesWithoutRestartingSession() throws {
+        let (first, phone1) = try pair()
+        let (second, phone2) = try pair()
+        let resumed = expectation(description: "Reconnect delivers input")
+        var attempts = 0
+        let session = CableSession(connect: {
+            attempts += 1
+            return attempts == 1 ? first : second
+        }, output: { MonitorOutput() }, update: { event in
+            if event.connected && event.state.leftX == 1234 { resumed.fulfill() }
+        })
+        session.start(); defer { session.stop() }
+        _ = try phone1.readExactly(StateFrame.hello.count, timeout: 1)
+        try phone1.write(StateFrame(sequence: 99, state: .neutral).encode())
+        phone1.interrupt()
+        _ = try phone2.readExactly(StateFrame.hello.count, timeout: 3)
+        var state = GamepadState(); state.leftX = 1234
+        try phone2.write(StateFrame(sequence: 0, state: state).encode())
+        wait(for: [resumed], timeout: 1)
+    }
+
     func testSetupReturnChannelTracksStagesWhileInputContinues() throws {
         let (reader, writer) = try pair()
         let session = CableSession(connect: { reader }, output: { MonitorOutput() }, update: { _ in })

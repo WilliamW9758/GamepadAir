@@ -18,6 +18,7 @@ public final class CableSession {
     public static var gamepadAuthorized: Bool { VirtualGamepadOutput.hasEntitlement }
     private let lock = NSLock()
     private var stopped = false
+    private var suspended = false
     private var setupStage: SetupStage?
     public func setSetupStage(_ stage: SetupStage) {
         lock.lock(); setupStage = stage; lock.unlock()
@@ -77,6 +78,15 @@ public final class CableSession {
     public func stop() {
         lock.lock(); stopped = true; socket?.interrupt(); lock.unlock()
     }
+    /// Keep the output device and connection intent across Mac sleep. Interrupting
+    /// the transport releases held input; wake retries with a fresh handshake.
+    public func suspend() {
+        lock.lock(); suspended = true; commandBytes.removeAll(); socket?.interrupt(); lock.unlock()
+    }
+    public func resume() {
+        lock.lock(); suspended = false; lock.unlock()
+    }
+    private var isSuspended: Bool { lock.lock(); defer { lock.unlock() }; return suspended }
     private var isStopped: Bool { lock.lock(); defer { lock.unlock() }; return stopped }
     private func announce(_ message: String, state: GamepadState = .neutral, frames: UInt64 = 0, connected: Bool = false, finished: Bool = false) {
         update(HostUpdate(message: message, connected: connected, state: state, frames: frames, finished: finished))
@@ -98,6 +108,10 @@ public final class CableSession {
         defer { output.close(); diagnostics?(.connectionStopped, nil); announce(endMessage, finished: true) }
         var lastDisconnect: TimeInterval?
         while !isStopped {
+            if isSuspended {
+                Thread.sleep(forTimeInterval: 0.1)
+                continue
+            }
             let attemptStart = ProcessInfo.processInfo.systemUptime
             var didConnect = false
             var lastTimingSample: TimeInterval = 0
@@ -106,9 +120,9 @@ public final class CableSession {
                 let stream: InputLink
                 if let connectOverride { stream = try connectOverride() }
                 else { stream = try connectTransport() }
-                lock.lock(); socket = stream; let cancelled = stopped; lock.unlock()
-                if cancelled { stream.interrupt(); break }
+                lock.lock(); socket = stream; let cancelled = stopped || suspended; lock.unlock()
                 defer { stream.interrupt(); lock.lock(); socket = nil; lock.unlock() }
+                if cancelled { continue }
                 if let wifi = stream as? WiFiLink { try wifi.prepare() }
                 if let bluetooth = stream as? BluetoothLink { try bluetooth.prepare() }
                 try stream.write(StateFrame.hello)
@@ -121,6 +135,7 @@ public final class CableSession {
                 var lastRumble = RumbleFrame()
                 var lastRumbleSent: TimeInterval = 0
                 while !isStopped {
+                    guard !isSuspended else { throw LinkError.message("Mac asleep; controls released") }
                     if let target = takeInputTarget() {
                         targetPID = target.pid; globalInput = target.global
                         if activeMode == .keyboardMouse, let layout = appliedLayout {
@@ -215,14 +230,14 @@ public final class CableSession {
                     update(event)
                 }
             } catch {
-                if !isStopped {
+                if !isStopped && !isSuspended {
                     diagnostics?(didConnect ? .connectionDisconnected : .connectionFailed, nil)
                     if didConnect { lastDisconnect = ProcessInfo.processInfo.systemUptime }
                 }
                 lock.lock(); commandBytes.removeAll(); lock.unlock()
                 do { try output.reset() }
                 catch { endMessage = "Output failed; restart required: \(error.localizedDescription)"; return }
-                announce(error.localizedDescription)
+                announce(isSuspended ? "Mac asleep · reconnecting after wake" : error.localizedDescription)
             }
             // Interruptible retry backoff; never runs on the UI thread.
             for _ in 0..<10 { if isStopped { break }; Thread.sleep(forTimeInterval: 0.1) }
