@@ -25,15 +25,7 @@ extension HostModel {
             guard let store = layoutStore else { throw LayoutDocumentError("Local library unavailable.") }
             try store.receive(layout, select: true); refreshLibrary()
             if let aiPrompt {
-                aiPreviewRequests[layout.id] = aiPrompt
-                generatingLayouts.insert(layout.id)
-                // Preview only. A real service must validate its returned document before saving it.
-                Task { @MainActor [weak self] in
-                    try? await Task.sleep(for: .seconds(5))
-                    guard let self, self.generatingLayouts.remove(layout.id) != nil,
-                          self.localLayouts.contains(where: { $0.id == layout.id }) else { return }
-                    self.unreadGeneratedLayouts.insert(layout.id)
-                }
+                beginGeneration(layout, prompt: aiPrompt)
             } else { syncLibrarySelection() }
         }
         catch { profileNotice = error.localizedDescription }
@@ -58,6 +50,9 @@ extension HostModel {
         } catch { profileNotice = error.localizedDescription }
     }
     func deleteLibrary(_ id: String) {
+        generationTasks.removeValue(forKey: id)?.cancel()
+        generatingLayouts.remove(id)
+        removeGeneration(id)
         do { try layoutStore?.delete(id); hiddenPhoneLayoutIDs.insert(id); UserDefaults.standard.set(Array(hiddenPhoneLayoutIDs), forKey: "library-hidden-phone-layouts"); refreshLibrary(); profileNotice = "Deleted from this Mac. The iPhone copy is unchanged." }
         catch { profileNotice = error.localizedDescription }
     }
@@ -175,7 +170,7 @@ struct LayoutLibraryView: View {
                             HStack {
                                 Text(layout.name).font(.headline)
                                 Spacer()
-                                if model.generatingLayouts.contains(layout.id) { Image(systemName: "sparkles").symbolEffect(.pulse, options: .repeating).accessibilityLabel("Generating preview") }
+                                if model.generatingLayouts.contains(layout.id) { Image(systemName: "sparkles").symbolEffect(.pulse, options: .repeating).accessibilityLabel("Generating layout") }
                                 else if model.unreadGeneratedLayouts.contains(layout.id) { Circle().fill(Color.accentColor).frame(width: 8, height: 8).accessibilityLabel("New layout ready") }
                             }
                             Text(layout.isPreset ? "Preset" : layout.effectiveInputType.title).font(.callout).foregroundStyle(.secondary)
@@ -200,13 +195,16 @@ struct LayoutLibraryView: View {
                 if let layout = model.portable, model.generatingLayouts.contains(layout.id) {
                     VStack(spacing: 20) {
                         Image(systemName: "sparkles").font(.system(size: 48)).foregroundStyle(Color.accentColor).symbolEffect(.pulse, options: .repeating)
-                        Text("Preparing your layout preview…").font(.title2)
+                        Text("AI is generating a suitable layout for you…").font(.title2)
                         Text(model.aiPreviewRequests[layout.id] ?? "").foregroundStyle(.secondary)
-                        Text("AI generation preview · No AI request is sent yet.").font(.callout).foregroundStyle(.secondary)
+                        Text("You can use other layouts while this finishes.").font(.callout).foregroundStyle(.secondary)
                     }.padding(32).frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else if let layout = model.portable {
-                    if model.aiPreviewRequests[layout.id] != nil {
-                        Text("AI preview complete · This is a sample starter layout, not an AI-generated result.").font(.callout).foregroundStyle(.secondary).padding(16)
+                    if let error = model.generationErrors[layout.id] {
+                        VStack(alignment: .leading) {
+                            Text(error).foregroundStyle(.orange)
+                            if model.canResumeGeneration(layout.id) { Button("Check generation status") { model.resumeGenerations() } }
+                        }.padding(16)
                     }
                     HStack {
                         Spacer()
@@ -244,4 +242,87 @@ struct LayoutLibraryView: View {
         else { model.resolveLibraryConflict(conflict, keepMac: mac) }
     }
     private func date(_ value: Date?) -> String { value?.formatted(date: .abbreviated, time: .shortened) ?? "Edit time unavailable" }
+}
+
+private struct PendingLayoutGeneration: Codable {
+    let layout: LocalLayout
+    let requestID: UUID
+    let prompt: String
+    let endpoint: String
+    let identity: MarketplaceIdentity
+}
+
+extension HostModel {
+    private var pendingGenerations: [String: PendingLayoutGeneration] {
+        get {
+            guard let data = UserDefaults.standard.data(forKey: "pending-ai-generations") else { return [:] }
+            return (try? JSONDecoder().decode([String: PendingLayoutGeneration].self, from: data)) ?? [:]
+        }
+        set { UserDefaults.standard.set(try? JSONEncoder().encode(newValue), forKey: "pending-ai-generations") }
+    }
+    func canResumeGeneration(_ id: String) -> Bool { pendingGenerations[id] != nil }
+    fileprivate func removeGeneration(_ id: String) {
+        var jobs = pendingGenerations; jobs.removeValue(forKey: id); pendingGenerations = jobs
+    }
+    func beginGeneration(_ layout: LocalLayout, prompt: String) {
+        generatingLayouts.insert(layout.id)
+        Task { @MainActor in
+            do {
+                guard let identity = try await MarketplaceAuth.shared.identity() else { throw MarketplaceAuthError("Sign in before creating an AI layout.", requiresSignIn: true) }
+                guard localLayouts.contains(where: { $0.id == layout.id }) else { generatingLayouts.remove(layout.id); return }
+                let endpoint = UserDefaults.standard.string(forKey: "marketplace-api-url") ?? "http://127.0.0.1:8001"
+                let pending = PendingLayoutGeneration(layout: layout, requestID: UUID(), prompt: prompt, endpoint: endpoint, identity: identity)
+                var jobs = pendingGenerations; jobs[layout.id] = pending; pendingGenerations = jobs
+                resumeGenerations()
+            } catch { generatingLayouts.remove(layout.id); generationErrors[layout.id] = error.localizedDescription }
+        }
+    }
+    func resumeGenerations() {
+        for (id, pending) in pendingGenerations where generationTasks[id] == nil {
+            guard localLayouts.contains(where: { $0.id == id }) else { removeGeneration(id); continue }
+            generatingLayouts.insert(id); generationErrors[id] = nil; aiPreviewRequests[id] = pending.prompt
+            generationTasks[id] = Task { @MainActor [weak self] in
+                guard let self else { return }
+                defer { self.generationTasks[id] = nil; self.generatingLayouts.remove(id) }
+                do {
+                    guard try await MarketplaceAuth.shared.identity() == pending.identity else { throw MarketplaceAuthError("Sign in to the account that started this generation.", requiresSignIn: true) }
+                    let api = try MarketplaceAPI(baseURL: pending.endpoint)
+                    // PUT reuses a persisted UUID and identical payload: safe even if the first response was lost.
+                    var job = try await api.generate(id: pending.requestID, prompt: pending.prompt, document: pending.layout.document)
+                    for _ in 0..<180 {
+                        try Task.checkCancellation()
+                        guard try await MarketplaceAuth.shared.identity() == pending.identity else { throw MarketplaceAuthError("Sign in to the account that started this generation.", requiresSignIn: true) }
+                        if job.status == "failed" {
+                            self.removeGeneration(id)
+                            throw MarketplaceAuthError(job.error ?? "Generation failed. Your starter layout is unchanged.")
+                        }
+                        if job.status == "succeeded" {
+                            guard let document = job.document, let store = self.layoutStore,
+                                  var local = store.catalog.layouts.first(where: { $0.id == id }) else { self.removeGeneration(id); return }
+                            try document.validate()
+                            // Never overwrite edits made while the app was offline or the request was pending.
+                            if local.document == pending.layout.document && local.editRevision == pending.layout.editRevision {
+                                try local.edit(baseRevision: local.editRevision) { $0 = document }
+                                try store.receive(local)
+                                self.unreadGeneratedLayouts.insert(id)
+                            } else {
+                                let copy = LocalLayout(document: document)
+                                try store.receive(copy)
+                                self.unreadGeneratedLayouts.insert(copy.id)
+                            }
+                            self.removeGeneration(id); self.aiPreviewRequests[id] = nil
+                            self.refreshLibrary(); self.libraryEditorID = UUID()
+                            // Results stay private and are not automatically sent as active game input.
+                            return
+                        }
+                        guard ["queued", "running"].contains(job.status) else { throw MarketplaceAuthError("Unexpected generation status.") }
+                        try await Task.sleep(for: .seconds(3))
+                        job = try await api.generation(id: pending.requestID)
+                    }
+                    throw MarketplaceAuthError("Generation is taking longer than expected. Check its status again later.")
+                } catch is CancellationError { }
+                catch { self.generationErrors[id] = error.localizedDescription }
+            }
+        }
+    }
 }

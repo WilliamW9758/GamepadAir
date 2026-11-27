@@ -22,6 +22,8 @@ final class HostModel: ObservableObject {
     @Published var generatingLayouts: Set<String> = []
     @Published var unreadGeneratedLayouts: Set<String> = []
     @Published var aiPreviewRequests: [String: String] = [:]
+    @Published var generationErrors: [String: String] = [:]
+    var generationTasks: [String: Task<Void, Never>] = [:]
     @Published var libraryScreen: PhoneScreen? = UserDefaults.standard.data(forKey: "library-phone-screen").flatMap { try? JSONDecoder().decode(PhoneScreen.self, from: $0) }
     @Published var libraryEditorID = UUID()
     @Published var libraryModeID: String = "play"
@@ -418,6 +420,7 @@ struct HostView: View {
         }
         .modifier(DiagnosticsConsentModifier {
             model.refreshApps()
+            model.resumeGenerations()
             if isSettingUp { UsageDiagnostics.shared.record(.setupStarted) }
             UsageDiagnostics.shared.checkInstalledUpdate()
         })

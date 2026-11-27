@@ -208,3 +208,26 @@ extension MarketplaceAPI {
         try JSONDecoder().decode(MarketplaceDeletion.self, from: await request("v1/me/deletion", method: "POST", body: Data(#"{"confirmation":"delete_my_account"}"#.utf8)))
     }
 }
+
+public struct LayoutGeneration: Decodable {
+    public let id: String
+    public let status: String
+    public let document: LayoutDocument?
+    public let error: String?
+}
+
+extension MarketplaceAPI {
+    public func generationAvailable() async throws -> Bool {
+        struct Capabilities: Decodable { let enabled: Bool }
+        return try JSONDecoder().decode(Capabilities.self, from: await request("v1/generation-capabilities", authenticated: false)).enabled
+    }
+    public func generate(id: UUID, prompt: String, document: LayoutDocument) async throws -> LayoutGeneration {
+        struct Body: Encodable { let prompt: String; let document: LayoutDocument }
+        try document.validate()
+        let body = try JSONEncoder().encode(Body(prompt: prompt, document: document))
+        return try JSONDecoder().decode(LayoutGeneration.self, from: await request("v1/me/generations/\(id.uuidString)", method: "PUT", body: body))
+    }
+    public func generation(id: UUID) async throws -> LayoutGeneration {
+        try JSONDecoder().decode(LayoutGeneration.self, from: await request("v1/me/generations/\(id.uuidString)"))
+    }
+}
