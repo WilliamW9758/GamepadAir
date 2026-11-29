@@ -54,7 +54,8 @@ public struct MarketplaceAPI {
             switch status {
             case 401: throw MarketplaceAuthError("Your session has expired. Please sign in to continue.", requiresSignIn: true)
             case 403: throw MarketplaceAuthError("This account is not allowed to perform this action.")
-            case 409: throw MarketplaceAuthError("This listing changed. Refresh Your layouts before submitting a revision.")
+            case 409: throw MarketplaceAuthError(path.contains("generations/") ? "This choice changed or is no longer available. Review the current options or choose none suitable." : "This listing changed. Refresh Your layouts before submitting a revision.", statusCode: 409)
+            case 410: throw MarketplaceAuthError("This generation has expired. Your local layout is unchanged.", statusCode: 410)
             case 404: throw MarketplaceAuthError("This item or feature is unavailable on this server. Refresh and try again.")
             case 422: throw MarketplaceAuthError("The server rejected this request. Check the supplied information.")
             case 429: throw MarketplaceAuthError("Too many requests. Please wait before trying again.")
@@ -209,17 +210,48 @@ extension MarketplaceAPI {
     }
 }
 
+public struct LayoutGenerationCandidate: Codable, Equatable, Identifiable {
+    public let layout_id: String
+    public let revision: Int
+    public let digest: String
+    public let title: String
+    public var id: String { layout_id + ":" + String(revision) + ":" + digest }
+}
+public struct LayoutGenerationIntent: Decodable {
+    public let game_name: String?
+    public let scenario: String?
+    public let requested_features: [String]?
+}
+/// Persisted before sending, so a lost response retries the exact same decision.
+public struct LayoutGenerationDecision: Codable, Equatable {
+    public let action: String
+    public let layout_id: String?
+    public let revision: Int?
+    public let digest: String?
+    public init(candidate: LayoutGenerationCandidate? = nil) {
+        action = candidate == nil ? "none_suitable" : "choose"
+        layout_id = candidate?.layout_id; revision = candidate?.revision; digest = candidate?.digest
+    }
+    public var provenance: LayoutProvenance? {
+        guard action == "choose", let layout_id, let revision, let digest else { return nil }
+        return LayoutProvenance(publicationID: layout_id, revisionID: String(revision), digest: digest)
+    }
+}
 public struct LayoutGeneration: Decodable {
     public let id: String
     public let status: String
     public let document: LayoutDocument?
     public let error: String?
+    public let candidates: [LayoutGenerationCandidate]?
+    public let intent: LayoutGenerationIntent?
+    public let result_source: String?
 }
 
 extension MarketplaceAPI {
     public func generationAvailable() async throws -> Bool {
-        struct Capabilities: Decodable { let enabled: Bool }
-        return try JSONDecoder().decode(Capabilities.self, from: await request("v1/generation-capabilities", authenticated: false)).enabled
+        struct Capabilities: Decodable { let enabled: Bool; let contract_version: Int?; let marketplace_choices: Bool? }
+        let value = try JSONDecoder().decode(Capabilities.self, from: await request("v1/generation-capabilities", authenticated: false))
+        return value.enabled && value.contract_version == 2 && value.marketplace_choices == true
     }
     public func generate(id: UUID, prompt: String, document: LayoutDocument) async throws -> LayoutGeneration {
         struct Body: Encodable { let prompt: String; let document: LayoutDocument }
@@ -229,5 +261,26 @@ extension MarketplaceAPI {
     }
     public func generation(id: UUID) async throws -> LayoutGeneration {
         try JSONDecoder().decode(LayoutGeneration.self, from: await request("v1/me/generations/\(id.uuidString)"))
+    }
+    public func decideGeneration(id: UUID, decision: LayoutGenerationDecision) async throws -> LayoutGeneration {
+        try JSONDecoder().decode(LayoutGeneration.self, from: await request("v1/me/generations/\(id.uuidString)/decision", method: "POST", body: JSONEncoder().encode(decision)))
+    }
+    public func inspectGenerationCandidate(_ candidate: LayoutGenerationCandidate) async throws -> LocalLayout {
+        let data = try await request("v1/layouts/\(candidate.layout_id)/revisions/\(candidate.revision)/download")
+        return try LocalLayout(document: LayoutDocument.decode(data), provenance: LayoutGenerationDecision(candidate: candidate).provenance)
+    }
+}
+
+/// Owner- and endpoint-bound durable request; never contains credentials.
+public struct PendingLayoutGeneration: Codable {
+    public let layout: LocalLayout
+    public let requestID: UUID
+    public let prompt: String
+    public let endpoint: String
+    public let identity: MarketplaceIdentity
+    public var decision: LayoutGenerationDecision?
+    public init(layout: LocalLayout, requestID: UUID, prompt: String, endpoint: String, identity: MarketplaceIdentity, decision: LayoutGenerationDecision? = nil) {
+        self.layout = layout; self.requestID = requestID; self.prompt = prompt
+        self.endpoint = endpoint; self.identity = identity; self.decision = decision
     }
 }

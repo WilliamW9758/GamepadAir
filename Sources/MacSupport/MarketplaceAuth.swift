@@ -5,7 +5,8 @@ import CryptoKit
 public struct MarketplaceAuthError: LocalizedError {
     public let message: String
     public let requiresSignIn: Bool
-    public init(_ message: String, requiresSignIn: Bool = false) { self.message = message; self.requiresSignIn = requiresSignIn }
+    public let statusCode: Int?
+    public init(_ message: String, requiresSignIn: Bool = false, statusCode: Int? = nil) { self.message = message; self.requiresSignIn = requiresSignIn; self.statusCode = statusCode }
     public var errorDescription: String? { message }
 }
 public enum MarketplaceOAuth {

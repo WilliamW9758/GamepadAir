@@ -23,6 +23,7 @@ final class HostModel: ObservableObject {
     @Published var unreadGeneratedLayouts: Set<String> = []
     @Published var aiPreviewRequests: [String: String] = [:]
     @Published var generationErrors: [String: String] = [:]
+    @Published var generationChoices: [String: LayoutGeneration] = [:]
     var generationTasks: [String: Task<Void, Never>] = [:]
     @Published var libraryScreen: PhoneScreen? = UserDefaults.standard.data(forKey: "library-phone-screen").flatMap { try? JSONDecoder().decode(PhoneScreen.self, from: $0) }
     @Published var libraryEditorID = UUID()
@@ -527,7 +528,7 @@ struct HostView: View {
         section = destination; showingSettings = true
     }
     private var mainScreenLayouts: [LocalLayout] {
-        var layouts = model.localLayouts.filter { !model.generatingLayouts.contains($0.id) }
+        var layouts = model.localLayouts.filter { !model.generatingLayouts.contains($0.id) && model.generationChoices[$0.id] == nil }
         if model.update.connected, let current = model.update.layout?.layout,
            !layouts.contains(where: { $0.id == current.id }) { layouts.insert(current, at: 0) }
         return layouts
