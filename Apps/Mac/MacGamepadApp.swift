@@ -23,6 +23,7 @@ final class HostModel: ObservableObject {
     @Published var unreadGeneratedLayouts: Set<String> = []
     @Published var aiPreviewRequests: [String: String] = [:]
     @Published var generationErrors: [String: String] = [:]
+    @Published var importingGeneratedLayouts = Set<String>()
     @Published var generationChoices: [String: LayoutGeneration] = [:]
     var generationTasks: [String: Task<Void, Never>] = [:]
     @Published var libraryScreen: PhoneScreen? = UserDefaults.standard.data(forKey: "library-phone-screen").flatMap { try? JSONDecoder().decode(PhoneScreen.self, from: $0) }
@@ -288,6 +289,7 @@ struct HostView: View {
     @State private var newLayoutName = ""
     @State private var startNewLayoutWithAI = false
     @State private var newLayoutPrompt = false
+    @State private var newGenerationLayoutID: String?
     @State private var newLayoutType = LayoutInputType.keyboardMouse
     @State private var duplicateSource: LocalLayout?
     @State private var section: WorkspaceSection = .connection
@@ -447,11 +449,23 @@ struct HostView: View {
             UsageDiagnostics.shared.record(settingUp ? .setupStarted : .setupCompleted)
         }
         .sheet(isPresented: $newLayoutPrompt) {
-            LayoutCreationView(name: $newLayoutName, type: $newLayoutType, source: $duplicateSource, style: model.update.layout?.layout.style ?? .xbox, startWithAI: startNewLayoutWithAI) { layout, prompt in
-                model.createLibrary(layout, aiPrompt: prompt)
-                startNewLayoutWithAI = false
-                newLayoutPrompt = false
+            if let id = newGenerationLayoutID {
+                GenerationStartView(model: model, layoutID: id, continueInBackground: {
+                    newLayoutPrompt = false
+                }, decided: {
+                    newLayoutPrompt = false; newGenerationLayoutID = nil
+                })
+            } else {
+                LayoutCreationView(name: $newLayoutName, type: $newLayoutType, source: $duplicateSource, style: model.update.layout?.layout.style ?? .xbox, startWithAI: startNewLayoutWithAI) { layout, prompt in
+                    model.createLibrary(layout, aiPrompt: prompt)
+                    startNewLayoutWithAI = false
+                    if prompt != nil { newGenerationLayoutID = layout.id }
+                    else { newLayoutPrompt = false }
+                }
             }
+        }
+        .onChange(of: model.generationChoices.keys.sorted()) { _, _ in
+            if let id = newGenerationLayoutID, model.generationChoices[id] != nil { newLayoutPrompt = true }
         }
         .confirmationDialog(dataAction == "delete" ? "Delete \(deletionLayout?.name ?? "layout") from this Mac?" : dataAction == "clear" ? "Clear saved layouts on the connected iPhone?" : "Erase local data on this Mac?", isPresented: $confirmDataAction, titleVisibility: .visible) {
             Button(dataAction == "delete" ? "Delete layout" : dataAction == "clear" ? "Clear saved layouts" : "Erase data and quit", role: .destructive) {
@@ -680,9 +694,9 @@ struct HostView: View {
             }.onAppear { if !model.running { discovery.search(model.transport) } }
         case .layouts:
             LayoutLibraryView(model: model, create: {
-                duplicateSource = nil; newLayoutType = .keyboardMouse; newLayoutName = ""; newLayoutPrompt = true
+                newGenerationLayoutID = nil; duplicateSource = nil; newLayoutType = .keyboardMouse; newLayoutName = ""; newLayoutPrompt = true
             }, duplicate: { source in
-                duplicateSource = source; newLayoutType = source.effectiveInputType; newLayoutName = source.name + " Copy"; newLayoutPrompt = true
+                newGenerationLayoutID = nil; duplicateSource = source; newLayoutType = source.effectiveInputType; newLayoutName = source.name + " Copy"; newLayoutPrompt = true
             }, delete: { source in
                 deletionLayout = source; dataAction = "delete"; confirmDataAction = true
             })

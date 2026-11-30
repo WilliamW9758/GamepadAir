@@ -228,7 +228,9 @@ public struct LayoutGenerationDecision: Codable, Equatable {
     public let layout_id: String?
     public let revision: Int?
     public let digest: String?
-    public init(candidate: LayoutGenerationCandidate? = nil) {
+    public let share_feedback: Bool?
+    public init(candidate: LayoutGenerationCandidate? = nil, shareFeedback: Bool = false) {
+        share_feedback = shareFeedback && candidate == nil ? true : nil
         action = candidate == nil ? "none_suitable" : "choose"
         layout_id = candidate?.layout_id; revision = candidate?.revision; digest = candidate?.digest
     }
@@ -252,6 +254,10 @@ extension MarketplaceAPI {
         struct Capabilities: Decodable { let enabled: Bool; let contract_version: Int?; let marketplace_choices: Bool? }
         let value = try JSONDecoder().decode(Capabilities.self, from: await request("v1/generation-capabilities", authenticated: false))
         return value.enabled && value.contract_version == 2 && value.marketplace_choices == true
+    }
+    public func generationFeedbackAvailable() async throws -> Bool {
+        struct Capabilities: Decodable { let marketplace_feedback: Bool? }
+        return try JSONDecoder().decode(Capabilities.self, from: await request("v1/generation-capabilities", authenticated: false)).marketplace_feedback == true
     }
     public func generate(id: UUID, prompt: String, document: LayoutDocument) async throws -> LayoutGeneration {
         struct Body: Encodable { let prompt: String; let document: LayoutDocument }

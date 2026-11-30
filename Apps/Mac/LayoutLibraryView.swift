@@ -201,7 +201,7 @@ struct LayoutLibraryView: View {
                 } else if let layout = model.portable, model.generatingLayouts.contains(layout.id) {
                     VStack(spacing: 20) {
                         Image(systemName: "sparkles").font(.system(size: 48)).foregroundStyle(Color.accentColor).symbolEffect(.pulse, options: .repeating)
-                        Text("AI is generating a suitable layout for you…").font(.title2)
+                        Text(model.importingGeneratedLayouts.contains(layout.id) ? "Adding marketplace layout…" : "Finding or creating a suitable layout for you…").font(.title2)
                         Text(model.aiPreviewRequests[layout.id] ?? "").foregroundStyle(.secondary)
                         Text("You can use other layouts while this finishes.").font(.callout).foregroundStyle(.secondary)
                     }.padding(32).frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -264,7 +264,7 @@ extension HostModel {
         generationChoices[id] = nil
         var jobs = pendingGenerations; jobs.removeValue(forKey: id); pendingGenerations = jobs
     }
-    func decideGeneration(_ id: String, candidate: LayoutGenerationCandidate?) {
+    func decideGeneration(_ id: String, candidate: LayoutGenerationCandidate?, shareFeedback: Bool = false) {
         guard generationTasks[id] == nil, let choices = generationChoices[id],
               let stored = pendingGenerations[id], stored.decision == nil else { return }
         if let candidate, !(choices.candidates ?? []).contains(candidate) { return }
@@ -281,9 +281,10 @@ extension HostModel {
                 }
                 try Task.checkCancellation()
                 guard var pending = self.pendingGenerations[id], pending.requestID == stored.requestID else { return }
-                pending.decision = LayoutGenerationDecision(candidate: candidate)
+                pending.decision = LayoutGenerationDecision(candidate: candidate, shareFeedback: shareFeedback)
                 var jobs = self.pendingGenerations; jobs[id] = pending; self.pendingGenerations = jobs
                 self.generationChoices[id] = nil
+                if candidate != nil { self.importingGeneratedLayouts.insert(id) }
                 resume = true
             } catch { self.generationErrors[id] = error.localizedDescription }
         }
@@ -319,7 +320,8 @@ extension HostModel {
             generationTasks[id] = Task { @MainActor [weak self] in
                 guard let self else { return }
                 var pending = stored
-                defer { self.generationTasks[id] = nil; self.generatingLayouts.remove(id) }
+                if stored.decision?.action == "choose" { self.importingGeneratedLayouts.insert(id) }
+                defer { self.generationTasks[id] = nil; self.generatingLayouts.remove(id); self.importingGeneratedLayouts.remove(id) }
                 do {
                     guard try await MarketplaceAuth.shared.identity() == pending.identity else { throw MarketplaceAuthError("Sign in to the account that started this generation.", requiresSignIn: true) }
                     let api = try MarketplaceAPI(baseURL: pending.endpoint)
@@ -339,7 +341,7 @@ extension HostModel {
                             if job.status == "marketplace" { self.generationErrors[id] = conflict.localizedDescription }
                         }
                     }
-                    for _ in 0..<180 {
+                    for poll in 0..<184 {
                         try Task.checkCancellation()
                         guard try await MarketplaceAuth.shared.identity() == pending.identity else { throw MarketplaceAuthError("Sign in to the account that started this generation.", requiresSignIn: true) }
                         if job.status == "marketplace" {
@@ -374,7 +376,7 @@ extension HostModel {
                             return
                         }
                         guard ["queued", "running"].contains(job.status) else { throw MarketplaceAuthError("Unexpected generation status.") }
-                        try await Task.sleep(for: .seconds(3))
+                        try await Task.sleep(for: .seconds(poll < 5 ? 1 : 3))
                         job = try await api.generation(id: pending.requestID)
                     }
                     throw MarketplaceAuthError("Generation is taking longer than expected. Check its status again later.")
@@ -388,42 +390,42 @@ extension HostModel {
     }
 }
 
-private struct GenerationMarketplaceChoices: View {
+struct GenerationMarketplaceChoices: View {
     @ObservedObject var model: HostModel
     let layoutID: String
     let job: LayoutGeneration
-    @State private var inspecting: LayoutGenerationCandidate?
+    var onDecision: () -> Void = {}
+    @State private var shareFeedback = false
+    @State private var feedbackAvailable = false
     var body: some View {
+        VStack(spacing: 0) {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
-                Text("Would one of these layouts work?").font(.title2.bold())
-                Text("These are existing marketplace layouts. Inspect one before choosing, or continue with a newly generated layout.").foregroundStyle(.secondary)
-                if let intent = job.intent {
-                    if let game = intent.game_name, !game.isEmpty { Text(game).font(.headline) }
-                    if let scenario = intent.scenario, !scenario.isEmpty { Text(scenario).foregroundStyle(.secondary) }
-                    if let features = intent.requested_features, !features.isEmpty {
-                        Text(features.joined(separator: " · ")).font(.callout).foregroundStyle(.secondary)
-                    }
-                }
+                Text("Found a layout that might fit").font(.title2.bold())
+                Text("Review these marketplace suggestions. Use one as-is, or let AI create a new layout for your request.").foregroundStyle(.secondary)
+                if let game = job.intent?.game_name { Text(game).font(.headline) }
                 if let error = model.generationErrors[layoutID] { Text(error).foregroundStyle(.orange) }
                 ForEach(job.candidates ?? []) { candidate in
-                    VStack(alignment: .leading, spacing: 10) {
-                        Text(candidate.title).font(.headline)
-                        Text("Marketplace · Revision \(candidate.revision)").font(.callout).foregroundStyle(.secondary)
-                        HStack {
-                            Button("Inspect layout") { inspecting = candidate }
-                            Spacer()
-                            Button("Use this layout") { model.decideGeneration(layoutID, candidate: candidate) }
-                        }
-                    }.padding(16).background(.quaternary, in: RoundedRectangle(cornerRadius: 14))
+                    GenerationCandidatePreview(model: model, layoutID: layoutID, candidate: candidate, onDecision: onDecision)
                 }
-                Button("None suitable — generate a new layout") { model.decideGeneration(layoutID, candidate: nil) }
-                    .buttonStyle(PadActionStyle(prominent: true))
-                Text("Your request is saved. You can return to this choice later.").font(.callout).foregroundStyle(.secondary)
             }.padding(24)
         }
-        .sheet(item: $inspecting) { candidate in
-            GenerationCandidatePreview(model: model, layoutID: layoutID, candidate: candidate)
+        Divider()
+        VStack(alignment: .leading, spacing: 12) {
+                if feedbackAvailable {
+                    Toggle("Share this request and rejected suggestions to improve matching", isOn: $shareFeedback)
+                    Text("Optional. Includes your exact description and suggested layouts, linked to this request for up to 7 days. Avoid personal information. Separate from anonymous diagnostics.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+                Button("None fit — generate my layout") {
+                    model.decideGeneration(layoutID, candidate: nil, shareFeedback: shareFeedback)
+                    onDecision()
+                }.disabled(model.generationTasks[layoutID] != nil)
+                    .buttonStyle(PadActionStyle(prominent: true))
+            }.padding(24)
+        }.task {
+            let endpoint = UserDefaults.standard.string(forKey: "marketplace-api-url") ?? "http://127.0.0.1:8001"
+            feedbackAvailable = (try? await MarketplaceAPI(baseURL: endpoint).generationFeedbackAvailable()) == true
         }
     }
 }
@@ -432,28 +434,28 @@ private struct GenerationCandidatePreview: View {
     @ObservedObject var model: HostModel
     let layoutID: String
     let candidate: LayoutGenerationCandidate
-    @Environment(\.dismiss) private var dismiss
+    var onDecision: () -> Void
     @State private var preview: LocalLayout?
     @State private var error: String?
     @State private var retry = 0
     var body: some View {
-        VStack(alignment: .leading, spacing: 18) {
-            Text(candidate.title).font(.title2.bold())
-            Text("Marketplace layout · Revision \(candidate.revision)").foregroundStyle(.secondary)
+        VStack(alignment: .leading, spacing: 14) {
+            Text(candidate.title).font(.headline)
             if let preview { SubmissionLayoutPreview(layout: preview, screen: model.libraryScreen) }
             else if let error {
                 Text(error).foregroundStyle(.orange)
                 Button("Retry preview") { retry += 1 }
-            } else { ProgressView("Loading layout…").frame(maxWidth: .infinity, minHeight: 240) }
+            } else { ProgressView("Loading layout…").frame(maxWidth: .infinity, minHeight: 200) }
             HStack {
-                Button("Back") { dismiss() }
+                Text("Marketplace layout").font(.callout).foregroundStyle(.secondary)
                 Spacer()
                 Button("Use this layout") {
-                    dismiss()
                     model.decideGeneration(layoutID, candidate: candidate)
-                }.disabled(preview == nil).buttonStyle(PadActionStyle(prominent: preview != nil))
+                    onDecision()
+                }.disabled(preview == nil || model.generationTasks[layoutID] != nil)
+                    .buttonStyle(PadActionStyle(prominent: preview != nil))
             }
-        }.padding(24).frame(width: 620)
+        }.padding(16).background(.quaternary, in: RoundedRectangle(cornerRadius: 14))
             .task(id: retry) {
                 error = nil
                 do {
@@ -465,5 +467,31 @@ private struct GenerationCandidatePreview: View {
                     self.error = error.localizedDescription
                 }
             }
+    }
+}
+
+struct GenerationStartView: View {
+    @ObservedObject var model: HostModel
+    let layoutID: String
+    let continueInBackground: () -> Void
+    let decided: () -> Void
+    var body: some View {
+        Group {
+            if let choices = model.generationChoices[layoutID] {
+                GenerationMarketplaceChoices(model: model, layoutID: layoutID, job: choices, onDecision: decided)
+            } else {
+                VStack(spacing: 18) {
+                    ProgressView()
+                    Text("Finding a layout for you…").font(.title2.bold())
+                    Text("We’ll check the marketplace before creating something new.").foregroundStyle(.secondary)
+                    Button("Continue in background", action: continueInBackground)
+                }.padding(32)
+            }
+        }.frame(width: 660, height: model.generationChoices[layoutID] == nil ? 220 : 580)
+        .task {
+            try? await Task.sleep(for: .seconds(5))
+            guard !Task.isCancelled, model.generationChoices[layoutID] == nil else { return }
+            continueInBackground()
+        }
     }
 }

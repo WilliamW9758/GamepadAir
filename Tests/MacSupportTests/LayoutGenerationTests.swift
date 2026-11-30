@@ -3,6 +3,16 @@ import GamepadCore
 @testable import MacSupport
 
 final class LayoutGenerationTests: XCTestCase {
+    func testMismatchFeedbackIsOffByDefaultAndDecisionSurvivesRetry() throws {
+        let defaultData = try JSONEncoder().encode(LayoutGenerationDecision())
+        let defaults = try XCTUnwrap(JSONSerialization.jsonObject(with: defaultData) as? [String: Any])
+        XCTAssertNil(defaults["share_feedback"])
+        let consent = LayoutGenerationDecision(shareFeedback: true)
+        let encoded = try JSONEncoder().encode(consent)
+        XCTAssertEqual(try JSONDecoder().decode(LayoutGenerationDecision.self, from: encoded), consent)
+        XCTAssertEqual((try JSONSerialization.jsonObject(with: encoded) as? [String: Any])?["share_feedback"] as? Bool, true)
+    }
+
     func testGenerationUsesAuthenticatedIdempotentPutAndCanonicalDocument() async throws {
         var api = try MarketplaceAPI(baseURL: "https://example.com")
         api.token = { "test-access-token" }
