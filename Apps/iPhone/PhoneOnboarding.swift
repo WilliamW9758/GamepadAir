@@ -23,7 +23,6 @@ struct PhoneOnboarding: View {
                 HStack {
                     Label("Gamepad Air", systemImage: "gamecontroller").font(.headline)
                     Spacer()
-                    Button("Skip tour", action: finish).frame(minHeight: 44)
                 }
                 HStack(spacing: 6) {
                     ForEach(0..<5) { index in
@@ -52,7 +51,7 @@ struct PhoneOnboarding: View {
                     if step > 0 && server.setupStage == nil { Button("Back") { step -= 1 }.frame(minWidth: 44, minHeight: 44) }
                     Button(server.connected && server.setupStage != nil ? "Continue on your Mac" : step == 0 ? "Already installed — continue" : step == 4 ? "Open controller" : step == 2 ? "Test controls" : "Continue") {
                         if step == 4 { finish() } else { step += 1 }
-                    }.buttonStyle(PadActionStyle(prominent: true)).controlSize(.large).frame(minHeight: 44).disabled((step == 2 && !server.connected) || (server.connected && server.setupStage != nil))
+                    }.buttonStyle(PadActionStyle(prominent: true)).controlSize(.large).frame(minHeight: 44).disabled((step == 3 && (!moved || !tapped)) || (step == 2 && !server.connected) || (server.connected && server.setupStage != nil))
                 }
             }.padding(.horizontal, 24).padding(.vertical, compact ? 8 : 20)
         }

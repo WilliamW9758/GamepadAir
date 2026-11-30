@@ -168,7 +168,7 @@ import AuthenticationServices
         try await MarketplaceAuth.shared.signIn(code: code, verifier: verifier, nonce: nonce)
         self.identity = try await MarketplaceAuth.shared.identity()
         try await self.loadAccount()
-        self.notice = "Signed in. Layout submissions are reviewed before appearing publicly."
+        self.notice = nil
     } }
     func signOut() { perform {
         defer { self.catalogVersion = UUID() }
@@ -209,13 +209,17 @@ struct MarketplaceAccountView: View {
         VStack(alignment: .leading, spacing: 18) {
             HStack {
                 VStack(alignment: .leading) {
-                    Text("My submissions").font(.title2.bold())
+                    Text(account.identity == nil ? "Log in" : "Account").font(.title2.bold())
                     Text(account.accountID == nil ? "Sign in to share layouts. Browsing needs no account." : "Submissions are reviewed before publication.").foregroundStyle(.secondary)
                 }
                 Spacer()
                 if account.identity == nil { Button("Sign in with Apple") { account.signIn() } }
                 else {
-                    Button(account.username.map { "@" + $0 } ?? "Set username") { account.needsUsername = true }
+                    if let username = account.username {
+                        Text("@" + username)
+                    } else {
+                        Button("Set username") { account.needsUsername = true }
+                    }
                     Button("Sign out") { account.signOut() }
                 }
             }
@@ -575,7 +579,7 @@ private struct UsernameSetup: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             Text("Choose your username").font(.title2.bold())
-            Text("This name will appear publicly beside layouts you share.").foregroundStyle(.secondary)
+            Text("This name will appear publicly beside layouts you share. Choose carefully: it cannot be changed afterward.").foregroundStyle(.secondary)
             TextField("Username", text: $value).textFieldStyle(.roundedBorder)
                 .onChange(of: value) { _, new in value = new.lowercased() }
             Text("3–24 lowercase letters, numbers or underscores. Start with a letter or number.").font(.callout).foregroundStyle(.secondary)

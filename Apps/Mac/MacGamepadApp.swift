@@ -321,6 +321,10 @@ struct HostView: View {
     @State private var sawButton = false
     @State private var practiceFlash = false
     @State private var controlsPage = -1
+    @State private var startingChoice: String?
+    @State private var setupAIAvailable = false
+    @State private var checkingSetupAI = true
+    @State private var setupAIReason = "Checking whether AI creation is enabled…"
     @State private var setupLayoutCommandID: String?
     @State private var previousMode = OutputMode.keyboardMouse
     @State private var confirmDataAction = false
@@ -902,9 +906,10 @@ struct HostView: View {
             HStack {
                 Button("Back") { model.stop(); model.mode = previousMode; testing = false }
                 Spacer()
-                Button(sawStick && sawButton ? "Continue" : "Skip test") {
+                Button("Continue") {
                     connectionWalkthroughComplete = true; model.syncSetup(.controls); model.mode = previousMode == .monitor ? .keyboardMouse : previousMode; testing = false; controlsPage = -1; step = 1; model.refreshApps()
                 }.buttonStyle(PadActionStyle(prominent: true))
+                    .disabled(!sawStick || !sawButton || !model.update.connected)
             }
 
 
@@ -914,10 +919,10 @@ struct HostView: View {
         VStack(alignment: .leading, spacing: 24) {
             if controlsPage == -1 {
                 heading("How would you like to get started?", "Find a layout for your game, or make it your own.")
-                setupChoice("AI assist", detail: "Coming soon", icon: "sparkles", preview: false) {}
-                    .disabled(true).saturation(0).opacity(0.4)
-                setupChoice("Marketplace", detail: "Find and download community layouts for your games.", icon: "square.grid.2x2", preview: false) { finishSetup(in: .marketplace) }
-                setupChoice("Build manually", detail: "Choose your input type and customize your controls.", icon: "slider.horizontal.3", preview: false) { controlsPage = 0 }
+                setupChoice("AI assist", detail: "Describe your game and let AI help find or create a layout.", icon: "sparkles", preview: false) { startingChoice = "AI assist" }
+                    .disabled(!setupAIAvailable).opacity(setupAIAvailable ? 1 : 0.4).help(setupAIReason)
+                setupChoice("Marketplace", detail: "Find and download community layouts for your games.", icon: "square.grid.2x2", preview: false) { startingChoice = "Marketplace" }
+                setupChoice("Build manually", detail: "Choose your input type and customize your controls.", icon: "slider.horizontal.3", preview: false) { startingChoice = "Build manually" }
             } else if controlsPage == 0 {
                 heading("Choose your controls.", "How should your game receive input?")
                 modeChoice(.keyboardMouse, title: "Emulate keyboard & mouse", detail: "Send key presses, clicks, and mouse movement.", icon: "keyboard")
@@ -976,6 +981,21 @@ struct HostView: View {
                     else { controlsPage = 0 }
                 }
                 Spacer()
+                if controlsPage == -1 {
+                    Button("Continue") {
+                        switch startingChoice {
+                        case "Marketplace": finishSetup(in: .marketplace)
+                        case "Build manually": controlsPage = 0
+                        case "AI assist":
+                            guard setupAIAvailable else { return }
+                            finishSetup(in: .layouts)
+                            newLayoutName = ""; duplicateSource = nil
+                            startNewLayoutWithAI = true; newLayoutPrompt = true
+                        default: break
+                        }
+                    }.buttonStyle(PadActionStyle(prominent: true))
+                        .disabled(startingChoice == nil || (startingChoice == "AI assist" && !setupAIAvailable))
+                }
                 if controlsPage >= 0 {
                 Button(controlsPage < 2 ? "Continue" : "Start playing") {
                     accessibilityAllowed = KeyboardMousePermissions.allowed
@@ -987,6 +1007,20 @@ struct HostView: View {
                     .disabled(model.layoutCommandID != nil || !model.update.connected || (controlsPage == 1 ? !accessibilityAllowed : controlsPage == 2 ? !canStart : false))
                 }
             }
+        }
+        .task {
+            repeat {
+                do {
+                    let api = try MarketplaceAPI(baseURL: UserDefaults.standard.string(forKey: "marketplace-api-url") ?? "http://127.0.0.1:8001")
+                    setupAIAvailable = try await api.generationAvailable()
+                    setupAIReason = setupAIAvailable ? "AI assistance is free with usage limits. Apple sign-in is required." : "AI layout creation is temporarily unavailable. Choose Marketplace or Build manually."
+                } catch {
+                    guard !Task.isCancelled else { return }
+                    setupAIAvailable = false; setupAIReason = "AI is unavailable: " + error.localizedDescription
+                }
+                checkingSetupAI = false
+                do { try await Task.sleep(for: .seconds(60)) } catch { return }
+            } while !Task.isCancelled
         }
     }
 
@@ -1034,10 +1068,19 @@ struct HostView: View {
                     Text(detail).foregroundStyle(.secondary).multilineTextAlignment(.leading)
                 }
                 Spacer()
-                Image(systemName: "chevron.right").foregroundStyle(.secondary)
+                ZStack {
+                    if title == "AI assist" && checkingSetupAI {
+                        ProgressView().controlSize(.small)
+                    } else if title == "AI assist" && !setupAIAvailable {
+                        Image(systemName: "info.circle").foregroundStyle(.secondary)
+                    } else {
+                        Image(systemName: startingChoice == title ? "checkmark.circle.fill" : "circle")
+                            .foregroundStyle(startingChoice == title ? accent : .secondary)
+                    }
+                }.frame(width: 22, height: 22)
             }.padding(16).frame(maxWidth: .infinity, alignment: .leading)
                 .background(Color.primary.opacity(0.03), in: RoundedRectangle(cornerRadius: 18))
-                .overlay(RoundedRectangle(cornerRadius: 18).strokeBorder(Color.primary.opacity(0.1)))
+                .overlay(RoundedRectangle(cornerRadius: 18).strokeBorder(startingChoice == title ? accent : Color.primary.opacity(0.1)))
                 .contentShape(RoundedRectangle(cornerRadius: 18))
         }.buttonStyle(.plain)
     }

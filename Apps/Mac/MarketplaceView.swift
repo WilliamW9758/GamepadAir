@@ -75,7 +75,10 @@ struct MarketplaceView: View {
                             Button(item) { category = item }.buttonStyle(PadActionStyle(prominent: item == category))
                         }
                         Spacer()
-                        Button("My submissions") { showingSubmissions = true }
+                        Button(account.identity == nil ? "Log in" : "Account") {
+                            showingSubmissions = true
+                            if account.identity == nil { account.signIn() }
+                        }.disabled(account.busy)
                     }
                     VStack(alignment: .leading, spacing: 8) {
                         Text("Find your next layout.").font(.largeTitle.bold())

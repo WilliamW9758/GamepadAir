@@ -114,13 +114,38 @@ struct DiagnosticsConsentModifier: ViewModifier {
         content.onAppear {
             if diagnostics.needsConsent { showing = true } else { onReady() }
         }
-        .alert("Help improve Gamepad Air?", isPresented: $showing) {
-            Button("Don’t Share", role: .cancel) { diagnostics.choose(false); onReady() }
-            Button("Share Usage & Diagnostics") { diagnostics.choose(true); onReady() }
-                .keyboardShortcut(.defaultAction)
-                .tint(.blue)
-        } message: { Text(UsageDiagnostics.explanation) }
-        .tint(.blue)
+        .sheet(isPresented: $showing) {
+            VStack(alignment: .leading, spacing: 16) {
+                Text("Help improve Gamepad Air?").font(.title2.bold())
+                Text("Share anonymous usage and performance data, including your device model and software versions. No prompts, layouts, or button presses.")
+                    .fixedSize(horizontal: false, vertical: true)
+                Text("Optional. Change this anytime in Settings.")
+                    .font(.callout).foregroundStyle(.secondary)
+                Link("Privacy details", destination: URL(string: "https://github.com/WilliamW9758/GamepadAir/blob/main/docs/PRIVACY.md")!)
+                    .font(.callout)
+                HStack(spacing: 12) {
+                    Button("Don’t Share") { choose(false) }
+                        .buttonStyle(.bordered)
+                    Spacer()
+                    Button("Share") { choose(true) }
+                        .buttonStyle(.borderedProminent)
+                        .tint(.blue).foregroundStyle(.white)
+                        .keyboardShortcut(.defaultAction)
+                }.controlSize(.large)
+            }
+            .padding(24)
+            .frame(idealWidth: 420, maxWidth: 460)
+            .interactiveDismissDisabled()
+            #if os(iOS)
+            .presentationDetents([.height(300)])
+            #endif
+        }
+    }
+    private func choose(_ allowed: Bool) {
+        diagnostics.choose(allowed)
+        showing = false
+        onReady()
+
     }
 }
 struct DiagnosticsSharingSetting: View {

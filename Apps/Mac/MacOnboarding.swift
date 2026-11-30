@@ -9,7 +9,6 @@ struct MacOnboarding: View {
             HStack {
                 Label("Gamepad Air", systemImage: "gamecontroller")
                 Spacer()
-                Button("Skip tour", action: finish)
             }
             HStack(spacing: 8) {
                 ForEach(0..<4) { index in Capsule().fill(index <= step ? Color.primary : Color.primary.opacity(0.08)).frame(height: 3) }

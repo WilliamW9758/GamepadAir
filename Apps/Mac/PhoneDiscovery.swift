@@ -27,13 +27,13 @@ final class PhoneDiscovery: NSObject, ObservableObject, CBCentralManagerDelegate
             guard name.hasPrefix("en") || name.hasPrefix("bridge"),
                   entry.pointee.ifa_flags & UInt32(IFF_UP) != 0,
                   let address = entry.pointee.ifa_addr,
-                  address.pointee.sa_family == UInt8(AF_INET) else { continue }
+                  (address.pointee.sa_family == UInt8(AF_INET) || address.pointee.sa_family == UInt8(AF_INET6)) else { continue }
             var buffer = [CChar](repeating: 0, count: Int(NI_MAXHOST))
             if getnameinfo(address, socklen_t(address.pointee.sa_len), &buffer, socklen_t(buffer.count), nil, 0, NI_NUMERICHOST) == 0 {
                 result.append("\(String(cString: buffer)) (\(name))")
             }
         }
-        return result.isEmpty ? "No active local IPv4 address" : result.joined(separator: " · ")
+        return result.isEmpty ? "No active local network address" : result.joined(separator: " · ")
     }
     private var browser: NWBrowser?
     private var bluetooth: CBCentralManager?

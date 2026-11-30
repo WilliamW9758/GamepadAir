@@ -25,12 +25,13 @@ final class CableServer: ObservableObject {
         while let item = current {
             defer { current = item.pointee.ifa_next }
             let name = String(cString: item.pointee.ifa_name)
-            guard name.hasPrefix("en") || name.hasPrefix("bridge") || name.hasPrefix("ap"), let address = item.pointee.ifa_addr,
-                  address.pointee.sa_family == UInt8(AF_INET) else { continue }
+            guard name.hasPrefix("en") || name.hasPrefix("bridge") || name.hasPrefix("ap"),
+                  item.pointee.ifa_flags & UInt32(IFF_UP) != 0, let address = item.pointee.ifa_addr,
+                  (address.pointee.sa_family == UInt8(AF_INET) || address.pointee.sa_family == UInt8(AF_INET6)) else { continue }
             var buffer = [CChar](repeating: 0, count: Int(NI_MAXHOST))
             if getnameinfo(address, socklen_t(address.pointee.sa_len), &buffer, socklen_t(buffer.count), nil, 0, NI_NUMERICHOST) == 0 {
                 let value = String(cString: buffer)
-                if !value.hasPrefix("169.254."), !addresses.contains(value) { addresses.append(value) }
+                if !value.hasPrefix("169.254."), !value.contains("%"), !addresses.contains(value) { addresses.append(value) }
             }
         }
         return addresses.isEmpty ? "Join Wi-Fi or enable Personal Hotspot" : addresses.joined(separator: " · ")
