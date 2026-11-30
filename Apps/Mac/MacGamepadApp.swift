@@ -290,6 +290,8 @@ struct HostView: View {
         }
     }
     @AppStorage("connection-walkthrough-v1") private var connectionWalkthroughComplete = false
+    @State private var diagnosticShownForAttempt = false
+    @State private var showConnectionDiagnostics = false
     @State private var pairingAttempt = false
     @State private var pairing = false
     @State private var manualAddress = false
@@ -455,6 +457,25 @@ struct HostView: View {
             Text(dataAction == "delete" ? "Removes this copy from the Mac library. The iPhone copy and exported files are unchanged." : dataAction == "erase" ? "Deletes this Mac's preferences, saved mappings, imported profiles, pairing settings, and diagnostic logs, then quits. iPhone data, exported files, and macOS permissions remain unchanged. This cannot be undone." : "Deletes personal layout data and recovery history on your iPhone. Built-in presets and exported files remain. This cannot be undone.")
         }
         .sheet(isPresented: $tour) { MacOnboarding(transport: $model.transport) { tourComplete = true; tour = false } }
+        .alert("Check your connection", isPresented: $showConnectionDiagnostics) {
+            Button("OK", role: .cancel) { }
+        } message: { Text(connectionDiagnosticText) }
+        .onChange(of: discovery.needsHelp) { _, needed in
+            if needed && !model.update.connected && (section == .connection || pairing) { showConnectionDiagnostics = true }
+        }
+        .onChange(of: model.update.finished) { _, finished in
+            if finished && pairingAttempt {
+                pairingAttempt = false
+                if model.transport != .usb { showConnectionDiagnostics = true }
+            }
+        }
+        .onChange(of: model.update.message) { _, message in
+            guard pairingAttempt, !model.update.connected, model.transport != .usb, !diagnosticShownForAttempt else { return }
+            let failure = message.lowercased()
+            if ["timed out", "did not respond", "unreachable", "failed", "blocked", "unavailable"].contains(where: failure.contains) {
+                diagnosticShownForAttempt = true; showConnectionDiagnostics = true
+            }
+        }
         .onChange(of: model.update.frames) { _, _ in
             guard testing, model.update.connected else { return }
             let state = model.update.state
@@ -712,10 +733,20 @@ struct HostView: View {
         }
     }
 
+    private var connectionDiagnosticText: String {
+        if model.transport == .wifi {
+            return "\(model.update.message)\n\nMac: \(PhoneDiscovery.addresses())\nPhone: \(manualAddress ? model.wirelessHost : (model.selectedPhone ?? "Not found"))\n\nCheck the iPhone’s current IP in Settings → Wi-Fi → ⓘ. Keep Gamepad Air open with Wi-Fi selected and allow Local Network access on both devices.\n\nApartment, hotel and guest Wi-Fi can block connections between devices—even on the same network name. Different subnets are a clue, not proof. Try connecting the Mac to the iPhone’s Personal Hotspot, or use USB."
+        }
+        return "\(model.update.message)\n\nKeep Gamepad Air open with Bluetooth selected on the iPhone. Turn Bluetooth on and allow Gamepad Air Bluetooth access in Privacy & Security on both devices. Keep the devices close.\n\nPair using the phone shown in Gamepad Air, not the system’s Bluetooth device list. If an Apple pairing prompt appears, complete it on both devices. If discovery stays empty, switch connection modes and try again."
+    }
+
     private var pairingView: some View {
         VStack(alignment: .leading, spacing: 16) {
             heading(model.transport == .usb ? "Connect your iPhone." : "Pair your iPhone.",
                     model.transport == .usb ? "Open Gamepad Air and plug your phone into this Mac." : "Choose \(model.transport.rawValue) in Gamepad Air on your iPhone.")
+            if model.transport == .wifi {
+                Text("Mac IP: \(discovery.localAddresses)").font(.callout).foregroundStyle(.secondary).textSelection(.enabled)
+            }
             if model.transport == .usb {
                 Label("Unlock your iPhone and trust this Mac if asked.", systemImage: "cable.connector")
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -781,8 +812,13 @@ struct HostView: View {
                     else { pairing = false }
                 }.buttonStyle(PadActionStyle()).controlSize(.large)
                 }
+                if model.transport != .usb {
+                    Button("Connection help") { showConnectionDiagnostics = true }
+                }
                 Spacer()
                 Button(pairingAttempt ? (model.update.connected ? "Test controls" : "Connecting…") : "Connect") {
+                    diagnosticShownForAttempt = false
+                    discovery.stop()
                     if !isSettingUp {
                         quickConnection = true; pairingAttempt = true; model.syncSetup(.play); model.start()
                     } else if pairingAttempt && model.update.connected {

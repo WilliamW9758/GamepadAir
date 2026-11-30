@@ -118,17 +118,34 @@ final class BluetoothLink: NSObject, InputLink, CBCentralManagerDelegate, CBPeri
     private var writes: [Data] = []
     private var writing = false
     private var stopped = false
-    init(code: String, deviceID: UUID) {
+    private let progress: (String) -> Void
+    init(code: String, deviceID: UUID, progress: @escaping (String) -> Void = { _ in }) {
         self.deviceID = deviceID
+        self.progress = progress
         self.code = WirelessSettings.normalizedCode(code)
         super.init()
         manager = CBCentralManager(delegate: self, queue: queue)
     }
-    func prepare() throws { try inbox.awaitReady(timeout: 30) }
+    func prepare() throws {
+        do { try inbox.awaitReady(timeout: 30) }
+        catch {
+            if error.localizedDescription.contains("timed out") {
+                throw LinkError.message("Bluetooth connection timed out. Keep the phone open in Bluetooth mode and complete any system pairing prompts on both devices.")
+            }
+            throw error
+        }
+    }
     func centralManagerDidUpdateState(_ central: CBCentralManager) {
         guard !stopped else { return }
         switch central.state {
-        case .poweredOn: central.scanForPeripherals(withServices: [CBUUID(string: WirelessSettings.service)])
+        case .poweredOn:
+            guard peer == nil else { return }
+            if let known = central.retrievePeripherals(withIdentifiers: [deviceID]).first {
+                connect(known, using: central)
+            } else {
+                progress("Finding the selected Bluetooth iPhone…")
+                central.scanForPeripherals(withServices: [CBUUID(string: WirelessSettings.service)])
+            }
         case .poweredOff: inbox.fail("Turn Bluetooth on on this Mac")
         case .unauthorized: inbox.fail("Allow Gamepad Air Bluetooth access in System Settings")
         case .unsupported: inbox.fail("Bluetooth Low Energy is unavailable")
@@ -138,17 +155,22 @@ final class BluetoothLink: NSObject, InputLink, CBCentralManagerDelegate, CBPeri
     func centralManager(_ central: CBCentralManager, didDiscover peripheral: CBPeripheral, advertisementData: [String: Any], rssi RSSI: NSNumber) {
         guard !stopped, peer == nil,
               peripheral.identifier == deviceID else { return }
+        connect(peripheral, using: central)
+    }
+    private func connect(_ peripheral: CBPeripheral, using central: CBCentralManager) {
         peer = peripheral; peripheral.delegate = self
+        progress("Connecting to the Bluetooth iPhone…")
         central.stopScan(); central.connect(peripheral)
     }
     func centralManager(_ central: CBCentralManager, didConnect peripheral: CBPeripheral) {
         guard !stopped else { central.cancelPeripheralConnection(peripheral); return }
+        progress("Discovering Gamepad Air’s Bluetooth service…")
         peripheral.discoverServices([CBUUID(string: WirelessSettings.service)])
     }
     func centralManager(_ central: CBCentralManager, didFailToConnect peripheral: CBPeripheral, error: Error?) { inbox.fail("Bluetooth connection failed") }
     func centralManager(_ central: CBCentralManager, didDisconnectPeripheral peripheral: CBPeripheral, error: Error?) { inbox.fail("Bluetooth disconnected") }
     func peripheral(_ peripheral: CBPeripheral, didDiscoverServices error: Error?) {
-        guard error == nil, let service = peripheral.services?.first else { inbox.fail("Bluetooth service unavailable"); return }
+        guard !stopped, error == nil, let service = peripheral.services?.first(where: { $0.uuid == CBUUID(string: WirelessSettings.service) }) else { inbox.fail("Bluetooth service unavailable"); return }
         peripheral.discoverCharacteristics([CBUUID(string: WirelessSettings.dataCharacteristic), CBUUID(string: WirelessSettings.controlCharacteristic)], for: service)
     }
     func peripheral(_ peripheral: CBPeripheral, didDiscoverCharacteristicsFor service: CBService, error: Error?) {
@@ -156,11 +178,13 @@ final class BluetoothLink: NSObject, InputLink, CBCentralManagerDelegate, CBPeri
         control = service.characteristics?.first { $0.uuid == CBUUID(string: WirelessSettings.controlCharacteristic) }
         notifications = service.characteristics?.first { $0.uuid == CBUUID(string: WirelessSettings.dataCharacteristic) }
         guard control != nil, let notifications else { inbox.fail("Bluetooth protocol mismatch"); return }
+        progress("Securing Bluetooth · check both devices for a pairing prompt…")
         peripheral.setNotifyValue(true, for: notifications)
     }
     func peripheral(_ peripheral: CBPeripheral, didUpdateNotificationStateFor characteristic: CBCharacteristic, error: Error?) {
+        guard !stopped, characteristic.uuid == CBUUID(string: WirelessSettings.dataCharacteristic) else { return }
         if error != nil || !characteristic.isNotifying { inbox.fail("Bluetooth pairing/subscription failed") }
-        else { inbox.markReady() }
+        else { progress("Bluetooth ready · checking Gamepad Air pairing code…"); inbox.markReady() }
     }
     func peripheral(_ peripheral: CBPeripheral, didUpdateValueFor characteristic: CBCharacteristic, error: Error?) {
         guard characteristic.uuid == CBUUID(string: WirelessSettings.dataCharacteristic), error == nil, let data = characteristic.value else {

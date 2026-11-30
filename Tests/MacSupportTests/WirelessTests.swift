@@ -4,6 +4,17 @@ import GamepadCore
 @testable import MacSupport
 
 final class WirelessTests: XCTestCase {
+    func testCancellationWakesPendingWirelessHandshake() {
+        let inbox = LinkInbox()
+        let finished = expectation(description: "Cancellation interrupts handshake wait")
+        DispatchQueue.global().async {
+            do { try inbox.awaitReady(timeout: 30); XCTFail("Cancelled handshake became ready") }
+            catch { XCTAssertEqual(error.localizedDescription, "Cancelled") }
+            finished.fulfill()
+        }
+        inbox.fail("Cancelled")
+        wait(for: [finished], timeout: 1)
+    }
     func testFragmentedBLEPacketsAndCoalescedFramesKeepExactOrder() throws {
         let inbox = LinkInbox()
         let a = StateFrame(sequence: 0, state: .neutral).encode()

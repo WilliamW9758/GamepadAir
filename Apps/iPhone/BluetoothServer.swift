@@ -14,6 +14,7 @@ final class BluetoothServer: NSObject, CBPeripheralManagerDelegate {
     private var central: CBCentral?
     private var hello = Data()
     private var authenticated = false
+    private var subscriptionID = UUID()
     private var stopped = false
     private var pairingAttempts = PairingAttemptLimiter()
     private var pending: [(Data, TimeInterval)] = []
@@ -41,14 +42,20 @@ final class BluetoothServer: NSObject, CBPeripheralManagerDelegate {
         if let error { onStatus?(error.localizedDescription); return }
         peripheral.startAdvertising([CBAdvertisementDataServiceUUIDsKey: [CBUUID(string: WirelessSettings.service)],
                                      CBAdvertisementDataLocalNameKey: WirelessSettings.deviceName()])
-        onStatus?("Bluetooth ready · enter this phone's pairing code on the Mac")
+        onStatus?("Starting Bluetooth advertising…")
+    }
+    func peripheralManagerDidStartAdvertising(_ peripheral: CBPeripheralManager, error: Error?) {
+        guard !stopped else { return }
+        if let error { onStatus?("Bluetooth advertising failed: \(error.localizedDescription). Switch connection modes to retry.") }
+        else { onStatus?("Bluetooth ready · enter this phone's pairing code on the Mac") }
     }
     func peripheralManager(_ peripheral: CBPeripheralManager, central: CBCentral, didSubscribeTo characteristic: CBCharacteristic) {
-        guard !stopped, self.central == nil || self.central?.identifier == central.identifier else { return }
+        guard !stopped, characteristic.uuid == CBUUID(string: WirelessSettings.dataCharacteristic), self.central == nil || self.central?.identifier == central.identifier else { return }
         guard pairingAttempts.accept(now: ProcessInfo.processInfo.systemUptime) else { onStatus?("Too many pairing attempts · wait one minute"); return }
+        let attempt = UUID(); subscriptionID = attempt
         self.central = central; hello = Data(); authenticated = false
         DispatchQueue.main.asyncAfter(deadline: .now() + 10) { [weak self] in
-            guard let self, !self.authenticated, self.central?.identifier == central.identifier else { return }
+            guard let self, self.subscriptionID == attempt, !self.authenticated, self.central?.identifier == central.identifier else { return }
             self.drop()
         }
     }
@@ -99,6 +106,7 @@ final class BluetoothServer: NSObject, CBPeripheralManagerDelegate {
     func peripheralManagerIsReady(toUpdateSubscribers peripheral: CBPeripheralManager) { flush() }
     private func drop() {
         let wasConnected = authenticated
+        subscriptionID = UUID()
         central = nil; authenticated = false; hello = Data(); pending.removeAll()
         if wasConnected { onDisconnected?() }
     }

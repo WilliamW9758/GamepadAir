@@ -62,8 +62,8 @@ public final class CableSession {
         self.transport = transport; self.wirelessHost = wirelessHost; self.pairingCode = pairingCode
         self.mode = mode; self.serial = serial; self.targetPID = targetPID; self.globalInput = globalInput; self.update = update
     }
-    convenience init(connect: @escaping () throws -> StreamSocket, output: @escaping () throws -> GamepadOutput, update: @escaping (HostUpdate) -> Void) {
-        self.init(mode: .monitor, update: update)
+    convenience init(transport: LinkTransport = .usb, connect: @escaping () throws -> StreamSocket, output: @escaping () throws -> GamepadOutput, update: @escaping (HostUpdate) -> Void) {
+        self.init(mode: .monitor, transport: transport, update: update)
         connectOverride = connect; outputOverride = output
     }
     private var pendingTarget: (pid: Int32?, global: Bool)?
@@ -105,8 +105,13 @@ public final class CableSession {
         var appliedLayout: LocalLayout?
         var outputFailure: String?
         var endMessage = "Stopped; controls released"
-        defer { output.close(); diagnostics?(.connectionStopped, nil); announce(endMessage, finished: true) }
+        defer {
+            lock.lock(); stopped = true; lock.unlock()
+            output.close(); diagnostics?(.connectionStopped, nil); announce(endMessage, finished: true)
+        }
         var lastDisconnect: TimeInterval?
+        var initialFailures = 0
+        var hasConnected = false
         while !isStopped {
             if isSuspended {
                 Thread.sleep(forTimeInterval: 0.1)
@@ -206,6 +211,8 @@ public final class CableSession {
                     }
                     if !didConnect {
                         didConnect = true
+                        hasConnected = true
+                        initialFailures = 0
                         diagnostics?(.connectionConnected, nil)
                         diagnostics?(.connectTime, (now - attemptStart) * 1000)
                         if let disconnected = lastDisconnect { diagnostics?(.reconnectTime, (now - disconnected) * 1000) }
@@ -237,6 +244,13 @@ public final class CableSession {
                 lock.lock(); commandBytes.removeAll(); lock.unlock()
                 do { try output.reset() }
                 catch { endMessage = "Output failed; restart required: \(error.localizedDescription)"; return }
+                if !isStopped && !isSuspended && !hasConnected && transport != .usb {
+                    initialFailures += 1
+                    if initialFailures >= 2 {
+                        endMessage = error.localizedDescription
+                        return
+                    }
+                }
                 announce(isSuspended ? "Mac asleep · reconnecting after wake" : error.localizedDescription)
             }
             // Interruptible retry backoff; never runs on the UI thread.
@@ -248,7 +262,10 @@ public final class CableSession {
         guard WirelessSettings.validCode(pairingCode) else { throw LinkError.message("Enter the six-digit pairing code shown on the iPhone") }
         if transport == .bluetooth {
             guard wirelessHost.hasPrefix("ble:"), let id = UUID(uuidString: String(wirelessHost.dropFirst(4))) else { throw LinkError.message("Find and select your iPhone for Bluetooth") }
-            return BluetoothLink(code: pairingCode, deviceID: id)
+            return BluetoothLink(code: pairingCode, deviceID: id) { [weak self] message in
+                guard let self, !self.isStopped, !self.isSuspended else { return }
+                self.announce(message)
+            }
         }
         guard !wirelessHost.trimmingCharacters(in: .whitespaces).isEmpty else { throw LinkError.message("Enter the iPhone Wi-Fi address") }
         return WiFiLink(host: wirelessHost.trimmingCharacters(in: .whitespaces), code: pairingCode)

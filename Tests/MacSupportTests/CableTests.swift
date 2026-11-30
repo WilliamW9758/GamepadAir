@@ -4,6 +4,25 @@ import GamepadCore
 @testable import MacSupport
 
 final class CableTests: XCTestCase {
+    func testInitialWirelessFailureStopsAfterTwoAttemptsAndReturnsReason() {
+        let finished = expectation(description: "Initial failure returns control to user")
+        let lock = NSLock()
+        var attempts = 0
+        var finalMessage = ""
+        let session = CableSession(transport: .wifi, connect: {
+            lock.lock(); attempts += 1; lock.unlock()
+            throw LinkError.message("iPhone is unreachable")
+        }, output: { MonitorOutput() }, update: { event in
+            if event.finished { finalMessage = event.message; finished.fulfill() }
+        })
+        session.start()
+        defer { session.stop() }
+        wait(for: [finished], timeout: 3)
+        lock.lock(); let count = attempts; lock.unlock()
+        XCTAssertEqual(count, 2)
+        XCTAssertEqual(finalMessage, "iPhone is unreachable")
+    }
+
     private func pair() throws -> (StreamSocket, StreamSocket) {
         var fds: [Int32] = [0, 0]
         guard socketpair(AF_UNIX, SOCK_STREAM, 0, &fds) == 0 else { throw LinkError.message("socketpair failed") }

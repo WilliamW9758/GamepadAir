@@ -78,7 +78,11 @@ final class CableServer: ObservableObject {
             }
             bluetooth.onDisconnected = { [weak self] in self?.gameRumble.stop(); self?.connected = false; self?.setupStage = nil; self?.status = "Bluetooth ready · reconnect on Mac" }
             bluetooth.onCommandData = { [weak self] in self?.receiveCommands($0) }
-            bluetooth.onStatus = { [weak self] in self?.status = $0 }
+            bluetooth.onStatus = { [weak self] message in
+                self?.status = message
+                let isIssue = message.contains("failed") || message.contains("Allow") || message.contains("Turn Bluetooth") || message.contains("unavailable") || message.contains("stalled") || message.contains("Too many")
+                self?.connectionIssue = isIssue ? message : nil
+            }
             startHeartbeat(); return
         }
         do {
