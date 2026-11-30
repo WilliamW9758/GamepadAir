@@ -42,7 +42,7 @@ Plug in with USB, or go wireless over Wi-Fi or Bluetooth. Keep your iPhone open,
 2. **[Install the iPhone beta with TestFlight](https://testflight.apple.com/join/ZaVJEpX3).**
 3. Open both apps and follow the guided setup.
 
-**Current beta: Mac build 20, iPhone build 19.** The Mac app is signed and notarized, with automatic update support. No Xcode or Developer Mode required.
+**Current beta: build 20 on Mac, iPhone, and iPad.** The Mac app is signed and notarized, with automatic update support. No Xcode or Developer Mode required.
 
 [Setup & compatibility](docs/TECHNICAL_GUIDE.md#playing-the-beta) · [Report a bug](https://github.com/WilliamW9758/GamepadAir/issues) · [Privacy](docs/PRIVACY.md)
 
