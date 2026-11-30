@@ -7,3 +7,7 @@ Existing canonical geometry is retained: circular controls use point sizes and b
 Validation: all 127 Swift tests passed; iOS device Release and simulator Debug builds succeeded with development build number20. Built Info.plist confirms UIDeviceFamily [1,2], full-screen requirement and both landscape iPad orientations. Logs: /tmp/gamepadair-ipad-tests.log, /tmp/gamepadair-ipad-build.log, /tmp/gamepadair-ipad-simulator.log.
 
 Physical iPad mini connected, but Developer Mode is disabled. Installation, visual sizing, editor gestures, and connection/gameplay verification on the actual device remain pending. No TestFlight upload or public release performed.
+
+Physical-device follow-up: after the owner enabled Developer Mode, the first install was rejected because the existing provisioning profile excluded the new iPad. Rebuilt for its specific destination with automatic provisioning/device registration; build succeeded. Installation then succeeded in place and devicectl confirmed application launch. Owner visual/layout testing remains pending.
+
+Owner reported the native iPad build mostly works; absent haptics were identified as a hardware limitation and the owner requested leaving haptic settings unchanged. Archived universal iOS build20 at /tmp/GamepadAirRelease20/iphone.xcarchive; resource checks and a fresh 127-test Swift run passed. App Store Connect upload succeeded on November30; processing and tester activation tracked separately. Mac20 already published and compatible; no protocol change.
