@@ -32,7 +32,7 @@ final class TouchPadView: UIView {
     var onReference: ((ControlPlacement?) -> Void)?
     var onCanvasSize: ((CGSize) -> Void)?
     var document: LayoutDocument? {
-        didSet { if document != oldValue { geometryCache.removeAll(); dragPlacement = nil; resetMotion() } }
+        didSet { if document != oldValue { geometryCache.removeAll(); if editTouch == nil { dragPlacement = nil }; resetMotion() } }
     }
     var inputEnabled = true { didSet { if inputEnabled != oldValue { touches.removeAll(); cancelSticks(); cancelAim(); cancelTrackpad(); resetMotion(); refresh() } } }
     private let motionManager = CMMotionManager()
@@ -338,7 +338,10 @@ final class TouchPadView: UIView {
         if editing {
             if touches.contains(where: { ObjectIdentifier($0) == editTouch }) {
                 let final = dragPlacement
-                editTouch = nil; editControl = nil; dragPlacement = nil
+                // Keep the final preview until SwiftUI delivers the committed document.
+                // Clearing it here briefly redraws the old position on release.
+                editTouch = nil; editControl = nil
+                if cancelled { dragPlacement = nil }
                 if !cancelled, let final { onPlacement?(final.id, final.placement) }
                 onEditEnded?(); setNeedsDisplay()
             }

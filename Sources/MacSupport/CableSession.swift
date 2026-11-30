@@ -93,6 +93,18 @@ public final class CableSession {
     private func announce(_ message: String, state: GamepadState = .neutral, frames: UInt64 = 0, connected: Bool = false, finished: Bool = false) {
         update(HostUpdate(message: message, connected: connected, state: state, frames: frames, finished: finished))
     }
+    /// Local-only connection diagnostics, bounded to 64 KiB. No input values or pairing codes.
+    private func traceConnection(_ message: String) {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("gamepad-connection-timing.log")
+        let data = Data("\(Date()) [\(transport.rawValue)] \(message)\n".utf8)
+        if let handle = try? FileHandle(forWritingTo: url) {
+            defer { try? handle.close() }
+            if let size = try? handle.seekToEnd(), size > 65_536 {
+                try? handle.truncate(atOffset: 0); try? handle.seek(toOffset: 0)
+            }
+            try? handle.write(contentsOf: data)
+        } else { try? data.write(to: url) }
+    }
     private func run() {
         var output: GamepadOutput
         do {
@@ -120,6 +132,7 @@ public final class CableSession {
                 continue
             }
             let attemptStart = ProcessInfo.processInfo.systemUptime
+            var phase = "connecting"
             var didConnect = false
             var lastTimingSample: TimeInterval = 0
             diagnostics?(.connectionAttempt, nil)
@@ -160,6 +173,7 @@ public final class CableSession {
                     if let stage = currentSetupStage, stage != sentSetupStage, stage != .play || count > 0 {
                         try stream.write(stage.encode()); sentSetupStage = stage
                     }
+                    phase = "reading controller heartbeat"
                     let remaining = stateDeadline - ProcessInfo.processInfo.systemUptime
                     guard remaining > 0 else { throw LinkError.message("Controller heartbeat timed out; controls released") }
                     let data = try stream.readExactly(StateFrame.byteCount, timeout: remaining)
@@ -167,6 +181,7 @@ public final class CableSession {
                         let bytes = Array(data)
                         let number = (0..<4).reduce(UInt32(0)) { $0 | UInt32(bytes[8 + $1]) << (8 * $1) }
                         try sequence.accept(number)
+                        phase = "applying layout metadata"
                         if let snapshot = try layoutReceiver.accept(data) {
                             phoneLayout = snapshot
                             let resolved = snapshot.layout
@@ -204,14 +219,19 @@ public final class CableSession {
                     let frame = try StateFrame(data: data)
                     try sequence.accept(frame.sequence)
                     stateDeadline = ProcessInfo.processInfo.systemUptime + 0.25
+                    phase = "submitting game output"
                     if paused || frame.state.isPaused { try output.reset() }
                     else { try output.submit(frame.state) }
+                    let outputDuration = ProcessInfo.processInfo.systemUptime - processingStart
+                    if outputDuration > 0.05 { traceConnection("Slow game output: \(Int(outputDuration * 1000)) ms") }
+                    phase = "sending feedback"
                     let rumble = paused || frame.state.isPaused ? RumbleFrame() : (output as? VirtualGamepadOutput)?.currentRumble() ?? RumbleFrame()
                     let now = ProcessInfo.processInfo.systemUptime
                     if rumble != lastRumble || (rumble != RumbleFrame() && now - lastRumbleSent > 0.2) {
                         try stream.write(rumble.data); lastRumble = rumble; lastRumbleSent = now
                     }
                     if !didConnect {
+                        traceConnection("Connected")
                         didConnect = true
                         hasConnected = true
                         initialFailures = 0
@@ -240,6 +260,7 @@ public final class CableSession {
                 }
             } catch {
                 if !isStopped && !isSuspended {
+                    traceConnection("Connection ended during \(phase): \(error.localizedDescription)")
                     diagnostics?(didConnect ? .connectionDisconnected : .connectionFailed, nil)
                     if didConnect { lastDisconnect = ProcessInfo.processInfo.systemUptime }
                 }

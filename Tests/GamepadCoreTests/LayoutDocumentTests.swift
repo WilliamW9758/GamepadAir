@@ -22,6 +22,22 @@ final class LayoutDocumentTests: XCTestCase {
     private func fixture(_ name: String = "keyboard-simple") throws -> LayoutDocument {
         try LayoutDocument.decode(Data(contentsOf: root.appendingPathComponent("docs/layout-format/fixtures/\(name).layout.json")))
     }
+    func testTrackpadDimensionsPersistThroughResizeAndDrag() throws {
+        var doc = try fixture("trackpad-motion")
+        let pad = try XCTUnwrap(doc.controls.first { $0.role == "trackpad" })
+        let mode = doc.initialMode
+        try doc.placeControl(pad.id, at: DocumentPlacement(x: 0.5, y: 0.6, width: 360.0 / 912, height: 180.0 / 420, referenceWidth: 912, referenceHeight: 420), modeID: mode)
+        // A later drag changes position without resetting the independent rectangle dimensions.
+        try doc.placeControl(pad.id, at: DocumentPlacement(x: 0.6, y: 0.65, referenceWidth: 912, referenceHeight: 420), modeID: mode)
+        let restored = try LayoutDocument.decode(doc.validatedData())
+        let item = try XCTUnwrap(LayoutGeometry.resolve(restored, modeID: mode, width: 912, height: 420).first { $0.id == pad.id })
+        XCTAssertTrue(item.rectangular)
+        XCTAssertEqual(item.width, 360, accuracy: 0.001)
+        XCTAssertEqual(item.height, 180, accuracy: 0.001)
+        XCTAssertEqual(item.placement.x, 0.6, accuracy: 0.001)
+        XCTAssertEqual(item.placement.y, 0.65, accuracy: 0.001)
+    }
+
     func testBottomCornerAnchorsPreservePointDistancesAndEditingRoundTrip() throws {
         var doc = LayoutDocument.starter(name: "Anchors", style: .xbox, input: .gamepad)
         let left = try XCTUnwrap(doc.controls.first { $0.role == "leftStick" })

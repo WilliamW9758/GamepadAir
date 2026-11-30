@@ -122,6 +122,25 @@ struct PhoneGamepadApp: App {
     private var selectedItem: ResolvedLayoutControl? {
         LayoutGeometry.resolve(layout.document, modeID: modeID, width: max(1, canvasSize.width), height: max(1, canvasSize.height)).first { $0.runtimeID == selectedID }
     }
+    @State private var resizeHeight = false
+    private var selectedSizeLimit: Double {
+        guard selectedItem?.rectangular == true else { return 240 }
+        let canvasLimit = (resizeHeight ? canvasSize.height : canvasSize.width) - 8
+        let schemaLimit = selectedItem?.role == "trackpad" ? canvasLimit : (resizeHeight ? 320.0 : 800.0)
+        return max(44, min(canvasLimit, schemaLimit))
+    }
+    private var selectedSize: Binding<Double> {
+        guard selectedItem?.rectangular == true else { return selectedDiameter }
+        return Binding(get: { resizeHeight ? selectedItem?.height ?? 44 : selectedItem?.width ?? 44 }, set: { value in
+            guard let item = selectedItem else { return }
+            let trackpad = item.role == "trackpad"
+            let basisWidth = trackpad ? max(1, canvasSize.width) : 800
+            let basisHeight = trackpad ? max(1, canvasSize.height) : 320
+            let width = (resizeHeight ? item.width : value) / basisWidth
+            let height = (resizeHeight ? value : item.height) / basisHeight
+            layouts.change { try $0.placeControl(item.id, at: DocumentPlacement(x: item.placement.x, y: item.placement.y, scale: item.placement.scale, width: width, height: height, referenceWidth: canvasSize.width, referenceHeight: canvasSize.height), modeID: modeID) }
+        })
+    }
     private var selectedDiameter: Binding<Double> {
         Binding(get: { selectedItem?.width ?? 44 }, set: { value in
             guard let item = selectedItem else { return }
@@ -164,14 +183,18 @@ struct PhoneGamepadApp: App {
                                 Text("Drag controls").font(.callout).fixedSize(horizontal: true, vertical: false)
                             } else {
                                 Text(selectedLabel).font(.callout).lineLimit(1).frame(width: 90)
-                                if selectedItem?.rectangular == false {
-                                    Text("\(Int(selectedDiameter.wrappedValue.rounded())) pt").font(.callout.monospacedDigit()).fixedSize()
-                                    Button { selectedDiameter.wrappedValue = max(44, selectedDiameter.wrappedValue.rounded() - 1) } label: { Image(systemName: "minus").frame(width: 44, height: 44) }
-                                        .disabled(selectedDiameter.wrappedValue <= 44).accessibilityLabel("Decrease size by one point")
-                                    Slider(value: selectedDiameter, in: 44...240, step: 1, onEditingChanged: { active in if active { layouts.beginEdit() } else { layouts.endEdit() } }).frame(width: 90)
-                                    Button { selectedDiameter.wrappedValue = min(240, selectedDiameter.wrappedValue.rounded() + 1) } label: { Image(systemName: "plus").frame(width: 44, height: 44) }
-                                        .disabled(selectedDiameter.wrappedValue >= 240).accessibilityLabel("Increase size by one point")
+                                if selectedItem?.rectangular == true {
+                                    Picker("Resize", selection: $resizeHeight) {
+                                        Text("Width").tag(false)
+                                        Text("Height").tag(true)
+                                    }.pickerStyle(.menu).fixedSize()
                                 }
+                                Text("\(Int(selectedSize.wrappedValue.rounded())) pt").font(.callout.monospacedDigit()).fixedSize()
+                                Button { selectedSize.wrappedValue = max(44, selectedSize.wrappedValue.rounded() - 1) } label: { Image(systemName: "minus").frame(width: 44, height: 44) }
+                                    .disabled(selectedSize.wrappedValue <= 44).accessibilityLabel("Decrease size by one point")
+                                Slider(value: selectedSize, in: 44...selectedSizeLimit, step: 1, onEditingChanged: { active in if active { layouts.beginEdit() } else { layouts.endEdit() } }).frame(width: 90)
+                                Button { selectedSize.wrappedValue = min(selectedSizeLimit, selectedSize.wrappedValue.rounded() + 1) } label: { Image(systemName: "plus").frame(width: 44, height: 44) }
+                                    .disabled(selectedSize.wrappedValue >= selectedSizeLimit).accessibilityLabel("Increase size by one point")
                                 Button { buttonOptions = true } label: {
                                     Label("Control options", systemImage: "slider.horizontal.3")
                                         .frame(minWidth: 110, minHeight: 44)
