@@ -54,6 +54,8 @@ struct PhoneOnboarding: View {
                     }.buttonStyle(PadActionStyle(prominent: true)).controlSize(.large).frame(minHeight: 44).disabled((step == 3 && (!moved || !tapped)) || (step == 2 && !server.connected) || (server.connected && server.setupStage != nil))
                 }
             }.padding(.horizontal, 24).padding(.vertical, compact ? 8 : 20)
+                .frame(maxWidth: 960)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .background { PadBackdrop() }
         .tint(PadAppearance.accent).interactiveDismissDisabled()

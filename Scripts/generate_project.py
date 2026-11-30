@@ -44,7 +44,7 @@ for name, folder, platform in [("PhoneGamepad", "iPhone", "iphoneos"), ("MacGame
                         GENERATE_INFOPLIST_FILE="YES", CODE_SIGN_STYLE="Automatic", SWIFT_OPTIMIZATION_LEVEL="-Onone" if config == "Debug" else "-O",
                         INFOPLIST_KEY_CFBundleDisplayName="Gamepad Air", INFOPLIST_KEY_CFBundleName="Gamepad Air", CURRENT_PROJECT_VERSION="1", MARKETING_VERSION="0.1.0")
         if folder == "iPhone":
-            settings.update(IPHONEOS_DEPLOYMENT_TARGET="17.0", TARGETED_DEVICE_FAMILY="1", SUPPORTED_PLATFORMS="iphoneos iphonesimulator",
+            settings.update(IPHONEOS_DEPLOYMENT_TARGET="17.0", TARGETED_DEVICE_FAMILY="1,2", SUPPORTED_PLATFORMS="iphoneos iphonesimulator",
                             INFOPLIST_KEY_UILaunchScreen_Generation="YES", INFOPLIST_KEY_UISupportedInterfaceOrientations="UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight",
                             INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents="YES")
         else:

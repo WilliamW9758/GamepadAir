@@ -6,6 +6,14 @@
 	<string>Gamepad Air</string>
 	<key>CFBundleName</key>
 	<string>Gamepad Air</string>
+	<!-- A controller needs the full landscape canvas for simultaneous touch input. -->
+	<key>UIRequiresFullScreen</key>
+	<true/>
+	<key>UISupportedInterfaceOrientations~ipad</key>
+	<array>
+		<string>UIInterfaceOrientationLandscapeLeft</string>
+		<string>UIInterfaceOrientationLandscapeRight</string>
+	</array>
 	<key>NSBonjourServices</key>
 	<array>
 		<string>_pocketpad._tcp</string>

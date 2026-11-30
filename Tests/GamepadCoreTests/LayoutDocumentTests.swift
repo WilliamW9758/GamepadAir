@@ -47,10 +47,12 @@ final class LayoutDocumentTests: XCTestCase {
         }
         let data = try doc.validatedData()
         doc = try LayoutDocument.decode(data)
-        for (w, h) in [(912.0, 420.0), (1200, 800), (800, 400)] {
+        for (w, h) in [(912.0, 420.0), (1133, 744), (1024, 768), (1200, 800), (800, 400)] {
             let items = LayoutGeometry.resolve(doc, modeID: doc.initialMode, width: w, height: h)
             let l = try XCTUnwrap(items.first { $0.id == left.id })
             let r = try XCTUnwrap(items.first { $0.id == right.id })
+            XCTAssertEqual(l.width, 124, accuracy: 0.001)
+            XCTAssertEqual(r.width, 46, accuracy: 0.001)
             XCTAssertEqual(l.placement.x * w, 182.4, accuracy: 0.001)
             XCTAssertEqual((1 - r.placement.x) * w, 182.4, accuracy: 0.001)
             XCTAssertEqual((1 - l.placement.y) * h, 126, accuracy: 0.001)
