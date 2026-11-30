@@ -1,6 +1,6 @@
 # Build 19 release verification — November 30, 2026
 
-Release in progress. Build18 remains Waiting for Review for the public App Store; this beta does not replace that submission.
+Mac, TestFlight and website release complete. Build18 remains Waiting for Review for the public App Store; this beta does not replace that submission.
 
 ## Included source changes
 
@@ -23,4 +23,14 @@ Both release archives passed resource checks as 1.0 (19). Mac export has Develop
 
 ## Published Mac artifact
 
-iPhone upload retry succeeded; Apple is processing build19. Mac notarization completed and export/staple/Gatekeeper/DMG verification passed. Published beta19 DMG downloaded from GitHub and SHA256 matched `855e34227706feec755069b9fc7ec77beaeb8123eef623b8bace31d88e509ea2`. Signed Sparkle19 feed generated with existing production key, only after the asset was available. No fresh auto-update install from18 was performed in this release pass.
+iPhone upload retry succeeded; Apple finished processing build19. Mac notarization completed and export/staple/Gatekeeper/DMG verification passed. Published beta19 DMG downloaded from GitHub and SHA256 matched `855e34227706feec755069b9fc7ec77beaeb8123eef623b8bace31d88e509ea2`. Signed Sparkle19 feed generated with existing production key, only after the asset was available. No fresh auto-update install from18 was performed in this release pass.
+
+## TestFlight availability
+
+Submitted build19 for external beta review with Friends and PublicTesters assigned and automatic tester notification enabled. App Store Connect PublicTesters Builds visibly confirmed **1.0 (19) — Testing**, expires in 90 days. Export compliance saved for Apple OS encryption only; What to Test includes the matching Mac19 download and regression checks. Public link remains https://testflight.apple.com/join/ZaVJEpX3. Proof: `docs/release-proof/testflight-build19-testing.jpg`.
+
+GitHub beta19 release, root README and signed production updater feed are published. Public App Store build18 submission was not changed.
+
+## Website
+
+Website owner published build19 to the existing Cloudflare Pages project and verified gamepadair.com, www.gamepadair.com and gamepad-air.pages.dev over HTTPS: two Mac19 download links, two PublicTesters links, two beta19 release-note links and matching19 instructions on each. Both download destinations returned HTTP200. Published ZIP and website README updated. No DNS/backend/App Store submission changes.
