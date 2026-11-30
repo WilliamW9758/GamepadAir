@@ -39,7 +39,8 @@ struct LayoutCreationView: View {
                 if useAI {
                     TextField("What game and scenario? For example, Valheim building with quick access to tools…", text: $prompt, axis: .vertical)
                         .lineLimit(3...5).textFieldStyle(.roundedBorder)
-                    Text("Your description and starter layout will be sent to our AI service and Anthropic to create a private draft. Review its mappings before playing.").font(.callout).foregroundStyle(.secondary)
+                    Text("Creating an AI-assisted layout sends your description and starter layout to our service and a third-party AI provider. Review its mappings before playing.").font(.callout).foregroundStyle(.secondary)
+                    Link("AI data sharing and privacy", destination: URL(string: "https://github.com/WilliamW9758/GamepadAir/blob/main/docs/PRIVACY.md")!)
                     if account.identity == nil { Button("Sign in with Apple") { account.signIn() } }
                     if let notice = account.notice { Text(notice).font(.callout).foregroundStyle(.secondary) }
                 }

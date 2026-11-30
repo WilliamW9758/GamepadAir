@@ -275,6 +275,7 @@ struct MacGamepadApp: App {
 }
 
 struct HostView: View {
+    @AppStorage(InputDiagnostics.recordingPreferenceKey) private var recordLocalInputDiagnostics = false
     @EnvironmentObject private var appUpdater: MacAppUpdater
     @ObservedObject var model: HostModel
     @StateObject private var discovery = PhoneDiscovery()
@@ -741,8 +742,9 @@ struct HostView: View {
                     DiagnosticsSharingSetting()
                     LabeledContent("Status", value: model.update.message)
                     LabeledContent("Transport", value: model.transport.rawValue)
+                    Toggle("Record local input diagnostics", isOn: $recordLocalInputDiagnostics)
                     Button("Open input log") { NSWorkspace.shared.open(InputDiagnostics.url) }
-                    Text("Keeps the last five minutes, up to 512 KB.").foregroundStyle(.secondary)
+                    Text("Off by default. When enabled, records this app’s generated inputs and pointer positions locally; keeps the last five minutes, up to 512 KB. Never uploaded automatically.").foregroundStyle(.secondary)
                     Button("Local Network settings") { NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_LocalNetwork")!) }
                 }
                 Section("Local data") {

@@ -24,4 +24,11 @@ Publication status is recorded after artifact verification. Apple review and bro
 
 ## Artifact status
 
-iPhone build 18 upload succeeded at 22:33 local time. App Store Connect browser authentication expired before group assignment; external availability is not yet confirmed. Mac archive notarization/export succeeded; Developer ID, hardened runtime, stapling, resource validation and DMG checks passed. Installed notarized Mac build 18 launched with the existing local layouts and preferences. Public DMG downloaded successfully with SHA256 `2106e65bf7b8ca346c35f156222297be3455364103e64ab161cfd437f0cb4ed0`. Signed Sparkle appcast prepared and published after asset verification. A fresh automatic-update install from 17 was not performed in this pass.
+iPhone build 18 upload succeeded at 22:33 local time. After sign-in and processing completed, export compliance was saved, Friends and PublicTesters were assigned with automatic tester notification, and PublicTesters explicitly showed **1.0 (18) Testing**. Mac archive notarization/export succeeded; Developer ID, hardened runtime, stapling, resource validation and DMG checks passed. Installed notarized Mac build 18 launched with the existing local layouts and preferences. Public DMG downloaded successfully with SHA256 `2106e65bf7b8ca346c35f156222297be3455364103e64ab161cfd437f0cb4ed0`. Signed Sparkle appcast prepared and published after asset verification. A fresh automatic-update install from 17 was not performed in this pass.
+
+
+## Distribution follow-through
+
+Website18 published on November 29 (America/Chicago). Root, www and pages.dev each serve two matching Mac18 DMG links, two PublicTesters links and two beta18 notes links. Public copy is provider-neutral. The App Store draft now has current description/reviewer instructions, Utilities category, subtitle, copyright, build18, 4+ calculated rating (UGC declared; not Made for Kids), free pricing and 174 regions excluding mainland China. Manual release remains selected. Owner confirmed personal non-commercial status; DSA non-trader declaration is Active. App Store public review has not been submitted; screenshots and content-rights confirmation remain outstanding.
+
+Source-only changes after the immutable build18 archive: provider-neutral creation notice with privacy link, accurate motion permission text, device-discovery privacy correction, and opt-in local Mac input logging. 127 Swift tests, Mac build, and iPhone simulator build passed. These changes require a subsequent binary and are not claimed as included in build18.

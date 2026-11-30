@@ -5,6 +5,8 @@ import GamepadCore
 #endif
 
 public enum InputDiagnostics {
+    public static let recordingPreferenceKey = "record-local-input-diagnostics"
+    public static var recordingEnabled: Bool { UserDefaults.standard.bool(forKey: recordingPreferenceKey) }
     /// Stop diagnostic writes before erasing local data and quitting.
     public static func erase(completion: @escaping () -> Void) { InputTrace.shared.erase(completion: completion) }
     public static var url: URL {
@@ -48,7 +50,7 @@ private final class InputTrace {
             }
         }
         self.timer = timer; timer.resume()
-        record("SESSION \(Date())")
+        if InputDiagnostics.recordingEnabled { record("SESSION \(Date())") }
     }
     func erase(completion: @escaping () -> Void) {
         writer.async { [self] in
@@ -58,10 +60,11 @@ private final class InputTrace {
         }
     }
     func record(_ text: String) {
+        guard InputDiagnostics.recordingEnabled else { return }
         let uptime = ProcessInfo.processInfo.systemUptime - sessionStart
         let date = Date()
         writer.async { [self] in
-            guard !erased else { return }
+            guard !erased, InputDiagnostics.recordingEnabled else { return }
             recent.append(String(format: "%.3f ", uptime) + date.ISO8601Format() + " " + text + "\n", at: date)
             dirty = true
         }

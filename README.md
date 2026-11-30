@@ -33,7 +33,7 @@ Free public beta · **macOS 15+** · **iOS 17+**
 2. **[Join the iPhone beta in TestFlight](https://testflight.apple.com/join/ZaVJEpX3)** and install Gamepad Air.
 3. Open both apps, connect your iPhone with a USB data cable, and follow setup. Keep the iPhone app open while playing.
 
-Mac **build 18** is available now. iPhone build 18 has been uploaded and is awaiting TestFlight group enablement; the public link currently offers the previously approved build. Keep both devices updated when TestFlight offers the new version. No Xcode, Developer Mode, or account is needed for local play. Keyboard/mouse output needs Accessibility permission on Mac. Game compatibility and Steam Input settings vary.
+**Build 18 is available on Mac and iPhone TestFlight.** Update both devices before testing. No Xcode, Developer Mode, or account is needed for local play. Keyboard/mouse output needs Accessibility permission on Mac. Game compatibility and Steam Input settings vary.
 
 Mac build 14 can install this release through **Gamepad Air → Check for Updates**. Build 13 or earlier needs one manual download. Build 15 checks at launch and every six hours, with a quiet update notice; change preferences in General → Updates.
 

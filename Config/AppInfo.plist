@@ -11,6 +11,6 @@
 		<string>_pocketpad._tcp</string>
 	</array>
 	<key>NSMotionUsageDescription</key>
-	<string>Use optional calibrated motion for aiming and steering while you hold RT or R2.</string>
+	<string>Use optional calibrated motion for aiming and steering with the activation control chosen in your layout.</string>
 </dict>
 </plist>
