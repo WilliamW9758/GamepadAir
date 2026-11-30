@@ -331,8 +331,8 @@ extension HostModel {
                     guard try await MarketplaceAuth.shared.identity() == pending.identity else { throw MarketplaceAuthError("Sign in to the account that started this generation.", requiresSignIn: true) }
                     if job.status == "marketplace", let decision = pending.decision {
                         do { job = try await api.decideGeneration(id: pending.requestID, decision: decision) }
-                        catch let conflict as MarketplaceAuthError where conflict.statusCode == 409 {
-                            // The server may have accepted another decision or rejected a stale candidate.
+                        catch let conflict as MarketplaceAuthError where conflict.statusCode == 409 || conflict.statusCode == 429 {
+                            // The server may have rejected a limit or stale candidate, or accepted another decision.
                             // Read its authoritative state; allow a new decision only if still waiting.
                             try Task.checkCancellation()
                             pending.decision = nil

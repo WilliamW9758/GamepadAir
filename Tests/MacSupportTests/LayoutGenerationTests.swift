@@ -128,3 +128,21 @@ extension LayoutGenerationTests {
         XCTAssertEqual(result.result_source, "marketplace")
     }
 }
+
+extension LayoutGenerationTests {
+    func testGenerationLimitExplainsRetryAndActiveChoice() async throws {
+        for response in [
+            #"{"detail":{"code":"generation_allowance","message":"Your generation allowance is used up.","retry_at":"2026-12-02T12:00:00+00:00"}}"#,
+            #"{"detail":{"code":"generation_active","message":"Finish your existing layout request or marketplace choice before starting another."}}"#
+        ] {
+            var api = try MarketplaceAPI(baseURL: "https://example.com")
+            api.token = { "test" }
+            api.send = { _ in (Data(response.utf8), 429) }
+            do { _ = try await api.request("v1/me/generations/test"); XCTFail("Expected limit") }
+            catch {
+                XCTAssertFalse(error.localizedDescription.contains("Too many requests"))
+                XCTAssertTrue(error.localizedDescription.contains(response.contains("retry_at") ? "Try again after" : "marketplace choice"))
+            }
+        }
+    }
+}

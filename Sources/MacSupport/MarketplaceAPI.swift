@@ -58,7 +58,22 @@ public struct MarketplaceAPI {
             case 410: throw MarketplaceAuthError("This generation has expired. Your local layout is unchanged.", statusCode: 410)
             case 404: throw MarketplaceAuthError("This item or feature is unavailable on this server. Refresh and try again.")
             case 422: throw MarketplaceAuthError("The server rejected this request. Check the supplied information.")
-            case 429: throw MarketplaceAuthError("Too many requests. Please wait before trying again.")
+            case 429:
+                struct LimitDetail: Decodable { let code: String; let message: String; let retry_at: String? }
+                struct LimitResponse: Decodable { let detail: LimitDetail }
+                if let detail = try? JSONDecoder().decode(LimitResponse.self, from: data).detail {
+                    var message = detail.message
+                    let parser = ISO8601DateFormatter()
+                    parser.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+                    let retry = detail.retry_at.flatMap { parser.date(from: $0) ?? ISO8601DateFormatter().date(from: $0) }
+                    if let retry {
+                        let formatter = DateFormatter()
+                        formatter.dateStyle = .medium; formatter.timeStyle = .short
+                        message += " Try again after \(formatter.string(from: retry))."
+                    }
+                    throw MarketplaceAuthError(message, statusCode: 429)
+                }
+                throw MarketplaceAuthError("Request limit reached. Please try again later.", statusCode: 429)
             case 503: throw MarketplaceAuthError("This service is temporarily unavailable. Please try again later.")
             default: throw MarketplaceAuthError("The server returned HTTP \(status).")
             }
