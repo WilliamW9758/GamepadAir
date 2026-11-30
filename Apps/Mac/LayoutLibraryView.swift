@@ -395,78 +395,90 @@ struct GenerationMarketplaceChoices: View {
     let layoutID: String
     let job: LayoutGeneration
     var onDecision: () -> Void = {}
+    @State private var page = 0
+    @State private var previews: [String: LocalLayout] = [:]
+    @State private var previewErrors: [String: String] = [:]
+    @State private var retry = 0
     @State private var shareFeedback = false
     @State private var feedbackAvailable = false
+    // Keep the service's suggestion order, and never show more than three offers.
+    private var candidates: [LayoutGenerationCandidate] { Array((job.candidates ?? []).prefix(3)) }
+    private var candidate: LayoutGenerationCandidate? { candidates.indices.contains(page) ? candidates[page] : nil }
+    private var busy: Bool { model.generationTasks[layoutID] != nil }
     var body: some View {
-        VStack(spacing: 0) {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
-                Text("Found a layout that might fit").font(.title2.bold())
-                Text("Review these marketplace suggestions. Use one as-is, or let AI create a new layout for your request.").foregroundStyle(.secondary)
-                if let game = job.intent?.game_name { Text(game).font(.headline) }
-                if let error = model.generationErrors[layoutID] { Text(error).foregroundStyle(.orange) }
-                ForEach(job.candidates ?? []) { candidate in
-                    GenerationCandidatePreview(model: model, layoutID: layoutID, candidate: candidate, onDecision: onDecision)
+        VStack(alignment: .leading, spacing: 16) {
+            HStack {
+                Text(candidate == nil ? "Need something different?" : "A layout that might fit").font(.title2.bold())
+                Spacer()
+                Text("\(min(page, candidates.count) + 1) of \(candidates.count + 1)")
+                    .font(.callout.monospacedDigit()).foregroundStyle(.secondary)
+            }
+            if let candidate {
+                Text(candidate.title).font(.headline).lineLimit(2)
+                GeometryReader { geometry in
+                    if let preview = previews[candidate.id] {
+                        let ratio = (model.libraryScreen?.width ?? 912) / (model.libraryScreen?.height ?? 420)
+                        let previewWidth = min(geometry.size.width, max(1, geometry.size.height - 36) * ratio)
+                        SubmissionLayoutPreview(layout: preview, screen: model.libraryScreen)
+                            .frame(width: previewWidth)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    } else if let error = previewErrors[candidate.id] {
+                        VStack(spacing: 12) {
+                            Text(error).foregroundStyle(.orange).lineLimit(4)
+                            Button("Retry preview") { retry += 1 }
+                        }.frame(maxWidth: .infinity, maxHeight: .infinity)
+                    } else {
+                        ProgressView("Loading layout…").frame(maxWidth: .infinity, maxHeight: .infinity)
+                    }
                 }
-            }.padding(24)
+                Text("Marketplace layout · Ready to use").font(.callout).foregroundStyle(.secondary)
+            } else {
+                VStack(alignment: .leading, spacing: 20) {
+                    Text("None of these layouts fit your request?").font(.headline)
+                    Text("AI can create a new layout for you. You can also go back and choose a marketplace layout.").foregroundStyle(.secondary)
+                    if feedbackAvailable {
+                        Toggle("Share this request and rejected suggestions to improve matching", isOn: $shareFeedback)
+                        Text("Optional. Includes your exact description and suggested layouts, linked to this request for up to 7 days. Separate from anonymous diagnostics.")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
+            }
+            if let error = model.generationErrors[layoutID] { Text(error).foregroundStyle(.orange).lineLimit(2) }
+            Divider()
+            HStack(spacing: 12) {
+                Button("Previous") { page = max(0, page - 1) }.disabled(page == 0 || busy)
+                Spacer()
+                if let candidate {
+                    Button("Use this layout") {
+                        model.decideGeneration(layoutID, candidate: candidate)
+                        onDecision()
+                    }.disabled(previews[candidate.id] == nil || busy)
+                        .buttonStyle(PadActionStyle(prominent: true))
+                    Button("Next") { page = min(candidates.count, page + 1) }.disabled(busy)
+                } else {
+                    Button("None fit — generate my layout") {
+                        model.decideGeneration(layoutID, candidate: nil, shareFeedback: shareFeedback)
+                        onDecision()
+                    }.disabled(busy).buttonStyle(PadActionStyle(prominent: true))
+                }
+            }
+        }.padding(24)
+        .task(id: "\(candidate?.id ?? "final")-\(retry)") {
+            guard let candidate, previews[candidate.id] == nil else { return }
+            previewErrors[candidate.id] = nil
+            do {
+                let loaded = try await model.inspectGenerationCandidate(layoutID, candidate: candidate)
+                guard !Task.isCancelled else { return }
+                previews[candidate.id] = loaded
+            } catch {
+                guard !Task.isCancelled else { return }
+                previewErrors[candidate.id] = error.localizedDescription
+            }
         }
-        Divider()
-        VStack(alignment: .leading, spacing: 12) {
-                if feedbackAvailable {
-                    Toggle("Share this request and rejected suggestions to improve matching", isOn: $shareFeedback)
-                    Text("Optional. Includes your exact description and suggested layouts, linked to this request for up to 7 days. Avoid personal information. Separate from anonymous diagnostics.")
-                        .font(.caption).foregroundStyle(.secondary)
-                }
-                Button("None fit — generate my layout") {
-                    model.decideGeneration(layoutID, candidate: nil, shareFeedback: shareFeedback)
-                    onDecision()
-                }.disabled(model.generationTasks[layoutID] != nil)
-                    .buttonStyle(PadActionStyle(prominent: true))
-            }.padding(24)
-        }.task {
+        .task {
             let endpoint = UserDefaults.standard.string(forKey: "marketplace-api-url") ?? "http://127.0.0.1:8001"
             feedbackAvailable = (try? await MarketplaceAPI(baseURL: endpoint).generationFeedbackAvailable()) == true
         }
-    }
-}
-
-private struct GenerationCandidatePreview: View {
-    @ObservedObject var model: HostModel
-    let layoutID: String
-    let candidate: LayoutGenerationCandidate
-    var onDecision: () -> Void
-    @State private var preview: LocalLayout?
-    @State private var error: String?
-    @State private var retry = 0
-    var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Text(candidate.title).font(.headline)
-            if let preview { SubmissionLayoutPreview(layout: preview, screen: model.libraryScreen) }
-            else if let error {
-                Text(error).foregroundStyle(.orange)
-                Button("Retry preview") { retry += 1 }
-            } else { ProgressView("Loading layout…").frame(maxWidth: .infinity, minHeight: 200) }
-            HStack {
-                Text("Marketplace layout").font(.callout).foregroundStyle(.secondary)
-                Spacer()
-                Button("Use this layout") {
-                    model.decideGeneration(layoutID, candidate: candidate)
-                    onDecision()
-                }.disabled(preview == nil || model.generationTasks[layoutID] != nil)
-                    .buttonStyle(PadActionStyle(prominent: preview != nil))
-            }
-        }.padding(16).background(.quaternary, in: RoundedRectangle(cornerRadius: 14))
-            .task(id: retry) {
-                error = nil
-                do {
-                    let loaded = try await model.inspectGenerationCandidate(layoutID, candidate: candidate)
-                    guard !Task.isCancelled else { return }
-                    preview = loaded
-                } catch {
-                    guard !Task.isCancelled else { return }
-                    self.error = error.localizedDescription
-                }
-            }
     }
 }
 
