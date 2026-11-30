@@ -134,16 +134,23 @@ public actor MarketplaceAuth {
     private let writeCredentials: (OAuthTokens) throws -> Void
     private let clearCredentials: () throws -> Void
     private let exchangeTokens: ([String: String], String?, String?) async throws -> OAuthTokens
+    private let revokeToken: (String) async throws -> Void
     private var generation = UUID()
     private var signingIn: UUID?
     public init() {
         readCredentials = AccountKeychain.read; writeCredentials = AccountKeychain.write; clearCredentials = AccountKeychain.clear
         exchangeTokens = { try await Self.exchange($0, nonce: $1, subject: $2) }
+        revokeToken = Self.revoke
     }
-    init(read: @escaping () throws -> OAuthTokens?, write: @escaping (OAuthTokens) throws -> Void, clear: @escaping () throws -> Void, exchange: @escaping ([String: String], String?, String?) async throws -> OAuthTokens) {
-        readCredentials = read; writeCredentials = write; clearCredentials = clear; exchangeTokens = exchange
+    init(read: @escaping () throws -> OAuthTokens?, write: @escaping (OAuthTokens) throws -> Void, clear: @escaping () throws -> Void, exchange: @escaping ([String: String], String?, String?) async throws -> OAuthTokens, revoke: ((String) async throws -> Void)? = nil) {
+        readCredentials = read; writeCredentials = write; clearCredentials = clear; exchangeTokens = exchange; revokeToken = revoke ?? Self.revoke
     }
     public func identity() throws -> MarketplaceIdentity? { try readCredentials()?.identity }
+    public func restoredIdentity() async throws -> MarketplaceIdentity? {
+        guard try identity() != nil else { return nil }
+        _ = try await accessToken()
+        return try identity()
+    }
     private static func exchange(_ fields: [String: String], nonce: String?, subject: String?) async throws -> OAuthTokens {
         var request = URLRequest(url: URL(string: MarketplaceOAuth.domain + "/oauth2/token")!)
         request.httpMethod = "POST"; request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
@@ -169,9 +176,9 @@ public actor MarketplaceAuth {
     public func accessToken() async throws -> String {
         guard signingIn == nil else { throw MarketplaceAuthError("Sign-in is still in progress.") }
         if let refresh { return try await refresh.value }
-        guard var tokens = try readCredentials() else { throw MarketplaceAuthError("Sign in to publish a layout.") }
+        guard var tokens = try readCredentials() else { throw MarketplaceAuthError("Sign in to continue.", requiresSignIn: true) }
         if tokens.expires.timeIntervalSinceNow > 60 { return tokens.accessToken }
-        guard let refreshToken = tokens.refreshToken else { throw MarketplaceAuthError("Sign in again to reconnect your account.") }
+        guard let refreshToken = tokens.refreshToken else { try? clearCredentials(); throw MarketplaceAuthError("Sign in again to reconnect your account.", requiresSignIn: true) }
         // Persist consumed state BEFORE sending: a crash/timeout must never replay a rotating token.
         tokens.refreshToken = nil; try writeCredentials(tokens)
         let operation = generation
@@ -183,7 +190,7 @@ public actor MarketplaceAuth {
                 return next.accessToken
             } catch {
                 if operation == self.generation { try? self.clearCredentials() }
-                throw MarketplaceAuthError("Account refresh could not be completed safely. Please sign in again.")
+                throw MarketplaceAuthError("Account refresh could not be completed safely. Please sign in again.", requiresSignIn: true)
             }
         }
         refresh = task
@@ -199,13 +206,15 @@ public actor MarketplaceAuth {
         let tokens = try? readCredentials()
         try clearCredentials()
         if let token = tokens?.refreshToken {
-            var request = URLRequest(url: URL(string: MarketplaceOAuth.domain + "/oauth2/revoke")!)
-            request.httpMethod = "POST"; request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
-            request.httpBody = MarketplaceOAuth.form(["token": token, "client_id": MarketplaceOAuth.clientID])
-            do {
-                let (_, status) = try await MarketplaceHTTP.send(request)
-                guard status == 200 else { throw MarketplaceAuthError("Revocation rejected.") }
-            } catch { throw MarketplaceAuthError("Signed out locally, but server revocation could not be confirmed.") }
+            do { try await revokeToken(token) }
+            catch { throw MarketplaceAuthError("Signed out locally, but server revocation could not be confirmed.") }
         }
+    }
+    private static func revoke(_ token: String) async throws {
+        var request = URLRequest(url: URL(string: MarketplaceOAuth.domain + "/oauth2/revoke")!)
+        request.httpMethod = "POST"; request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
+        request.httpBody = MarketplaceOAuth.form(["token": token, "client_id": MarketplaceOAuth.clientID])
+        let (_, status) = try await MarketplaceHTTP.send(request)
+        guard status == 200 else { throw MarketplaceAuthError("Revocation rejected.") }
     }
 }

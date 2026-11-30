@@ -919,8 +919,10 @@ struct HostView: View {
         VStack(alignment: .leading, spacing: 24) {
             if controlsPage == -1 {
                 heading("How would you like to get started?", "Find a layout for your game, or make it your own.")
-                setupChoice("AI assist", detail: "Describe your game and let AI help find or create a layout.", icon: "sparkles", preview: false) { startingChoice = "AI assist" }
-                    .disabled(!setupAIAvailable).opacity(setupAIAvailable ? 1 : 0.4).help(setupAIReason)
+                HStack {
+                    setupChoice("AI assist", detail: "Describe your game and let AI help find or create a layout.", icon: "sparkles", preview: false) { startingChoice = "AI assist" }
+                    AIInformationButton(message: setupAIReason) { Task { await refreshSetupAI() } }
+                }
                 setupChoice("Marketplace", detail: "Find and download community layouts for your games.", icon: "square.grid.2x2", preview: false) { startingChoice = "Marketplace" }
                 setupChoice("Build manually", detail: "Choose your input type and customize your controls.", icon: "slider.horizontal.3", preview: false) { startingChoice = "Build manually" }
             } else if controlsPage == 0 {
@@ -983,18 +985,17 @@ struct HostView: View {
                 Spacer()
                 if controlsPage == -1 {
                     Button("Continue") {
-                        switch startingChoice {
-                        case "Marketplace": finishSetup(in: .marketplace)
-                        case "Build manually": controlsPage = 0
-                        case "AI assist":
-                            guard setupAIAvailable else { return }
+                        switch setupCreationGate.setupDestination(startingChoice) {
+                        case .marketplace: finishSetup(in: .marketplace)
+                        case .manual: controlsPage = 0
+                        case .ai:
                             finishSetup(in: .layouts)
                             newLayoutName = ""; duplicateSource = nil
                             startNewLayoutWithAI = true; newLayoutPrompt = true
                         default: break
                         }
                     }.buttonStyle(PadActionStyle(prominent: true))
-                        .disabled(startingChoice == nil || (startingChoice == "AI assist" && !setupAIAvailable))
+                        .disabled(setupCreationGate.setupDestination(startingChoice) == nil)
                 }
                 if controlsPage >= 0 {
                 Button(controlsPage < 2 ? "Continue" : "Start playing") {
@@ -1010,18 +1011,29 @@ struct HostView: View {
         }
         .task {
             repeat {
-                do {
-                    let api = try MarketplaceAPI(baseURL: UserDefaults.standard.string(forKey: "marketplace-api-url") ?? "http://127.0.0.1:8001")
-                    setupAIAvailable = try await api.generationAvailable()
-                    setupAIReason = setupAIAvailable ? "AI assistance is free with usage limits. Apple sign-in is required." : "AI layout creation is temporarily unavailable. Choose Marketplace or Build manually."
-                } catch {
-                    guard !Task.isCancelled else { return }
-                    setupAIAvailable = false; setupAIReason = "AI is unavailable: " + error.localizedDescription
-                }
-                checkingSetupAI = false
+                await refreshSetupAI()
                 do { try await Task.sleep(for: .seconds(60)) } catch { return }
             } while !Task.isCancelled
         }
+    }
+
+    private var setupCreationGate: LayoutCreationGate {
+        var gate = LayoutCreationGate()
+        gate.serviceAvailable = setupAIAvailable; gate.checkingService = checkingSetupAI
+        return gate
+    }
+
+    private func refreshSetupAI() async {
+        checkingSetupAI = true
+        do {
+            let api = try MarketplaceAPI(baseURL: MarketplaceConfiguration.endpoint())
+            setupAIAvailable = try await api.generationAvailable()
+            setupAIReason = setupAIAvailable ? "AI assistance requires Apple sign-in. Continue to describe your layout and sign in if needed." : "AI creation is temporarily unavailable. You can still continue to sign in and retry, or choose Marketplace or Build manually."
+        } catch {
+            guard !Task.isCancelled else { return }
+            setupAIAvailable = false; setupAIReason = "Could not reach the AI service. You can continue to sign in and retry. " + error.localizedDescription
+        }
+        checkingSetupAI = false
     }
 
     private func prepareSetupLayout() {
@@ -1071,8 +1083,6 @@ struct HostView: View {
                 ZStack {
                     if title == "AI assist" && checkingSetupAI {
                         ProgressView().controlSize(.small)
-                    } else if title == "AI assist" && !setupAIAvailable {
-                        Image(systemName: "info.circle").foregroundStyle(.secondary)
                     } else {
                         Image(systemName: startingChoice == title ? "checkmark.circle.fill" : "circle")
                             .foregroundStyle(startingChoice == title ? accent : .secondary)

@@ -3,6 +3,41 @@ import Foundation
 import GamepadCore
 #endif
 
+/// Shared setup/creation rules: entering AI never depends on service availability.
+public struct LayoutCreationGate {
+    public enum EntryAction { case signIn, describe }
+    public enum SetupDestination { case ai, marketplace, manual }
+    public var signedIn = false
+    public var serviceAvailable = false
+    public var checkingService = false
+    public var checkingSession = false
+    public var busy = false
+    public init() {}
+    public var entryAction: EntryAction { signedIn ? .describe : .signIn }
+    public func setupDestination(_ choice: String?) -> SetupDestination? {
+        switch choice {
+        case "AI assist": return .ai
+        case "Marketplace": return .marketplace
+        case "Build manually": return .manual
+        default: return nil
+        }
+    }
+    public func canCreate(name: String, prompt: String, useAI: Bool) -> Bool {
+        guard !busy, !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return false }
+        return !useAI || (signedIn && serviceAvailable && !checkingService && !checkingSession && !prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && prompt.count <= 2000)
+    }
+}
+
+public enum MarketplaceConfiguration {
+    public static let productionEndpoint = "https://api.gamepadair.com"
+    public static let endpointKey = "marketplace-api-url"
+    public static func endpoint(defaults: UserDefaults = .standard) -> String {
+        // A persisted override came from an explicit server choice. Preserve local development.
+        let saved = defaults.string(forKey: endpointKey)?.trimmingCharacters(in: .whitespacesAndNewlines)
+        return saved.flatMap { $0.isEmpty ? nil : $0 } ?? productionEndpoint
+    }
+}
+
 public struct MarketplaceGame: Decodable, Identifiable, Equatable {
     public let id: String
     public let slug: String
@@ -41,6 +76,10 @@ public struct MarketplaceAPI {
         if !query.isEmpty { components.queryItems = query }
         var request = URLRequest(url: components.url!, timeoutInterval: timeout)
         request.httpMethod = method; request.httpBody = body
+        if path == "v1/generation-capabilities" {
+            request.cachePolicy = .reloadIgnoringLocalCacheData
+            request.setValue("no-cache", forHTTPHeaderField: "Cache-Control")
+        }
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         if body != nil { request.setValue("application/json", forHTTPHeaderField: "Content-Type") }
         if authenticated { request.setValue("Bearer " + (try await token()), forHTTPHeaderField: "Authorization") }
@@ -51,6 +90,12 @@ public struct MarketplaceAPI {
             throw error
         }
         guard (200..<300).contains(status) else {
+            if path.contains("generations/"), [403, 503].contains(status) {
+                struct ServiceError: Decodable { struct Detail: Decodable { let message: String }; let detail: Detail }
+                if let detail = try? JSONDecoder().decode(ServiceError.self, from: data).detail {
+                    throw MarketplaceAuthError(detail.message, statusCode: status)
+                }
+            }
             switch status {
             case 401: throw MarketplaceAuthError("Your session has expired. Please sign in to continue.", requiresSignIn: true)
             case 403: throw MarketplaceAuthError("This account is not allowed to perform this action.")

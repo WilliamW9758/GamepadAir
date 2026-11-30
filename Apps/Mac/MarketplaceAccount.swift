@@ -78,8 +78,8 @@ import AuthenticationServices
         self.clearAccountState()
         self.credentialCleanupFailed = false
     } }
-    @Published var endpoint = UserDefaults.standard.string(forKey: "marketplace-api-url") ?? "http://127.0.0.1:8001"
-    private var activeEndpoint = UserDefaults.standard.string(forKey: "marketplace-api-url") ?? "http://127.0.0.1:8001"
+    @Published var endpoint = MarketplaceConfiguration.endpoint()
+    private var activeEndpoint = MarketplaceConfiguration.endpoint()
     private var browser: ASWebAuthenticationSession?
     var api: MarketplaceAPI { get throws { try MarketplaceAPI(baseURL: activeEndpoint) } }
     func presentationAnchor(for session: ASWebAuthenticationSession) -> ASPresentationAnchor { NSApp.keyWindow ?? NSApp.windows.first ?? ASPresentationAnchor() }
@@ -103,7 +103,7 @@ import AuthenticationServices
             defer { busy = false }
             do { try await operation() }
             catch {
-                notice = error.localizedDescription
+                notice = (error as? ASWebAuthenticationSessionError)?.code == .canceledLogin ? "Sign-in canceled. You can try again when ready." : error.localizedDescription
                 let storedIdentity = try? await MarketplaceAuth.shared.identity()
                 if (error as? MarketplaceAuthError)?.requiresSignIn == true || storedIdentity == nil {
                     clearAccountState()
@@ -140,7 +140,7 @@ import AuthenticationServices
         }
     }
     func restore() { perform {
-        self.identity = try await MarketplaceAuth.shared.identity()
+        self.identity = try await MarketplaceAuth.shared.restoredIdentity()
         if self.identity != nil { try await self.loadAccount() }
         else { try await self.refreshBlocks() }
         self.catalogVersion = UUID()
@@ -172,16 +172,13 @@ import AuthenticationServices
     } }
     func signOut() { perform {
         defer { self.catalogVersion = UUID() }
+        do { try await MarketplaceAuth.shared.signOut() }
+        catch {
+            if (try? await MarketplaceAuth.shared.identity()) == nil { self.clearAccountState() }
+            throw error
+        }
         self.clearAccountState()
-        var revocationError: Error?
-        do { try await MarketplaceAuth.shared.signOut() } catch { revocationError = error }
-        var url = URLComponents(string: MarketplaceOAuth.domain + "/logout")!
-        url.queryItems = [URLQueryItem(name: "client_id", value: MarketplaceOAuth.clientID), URLQueryItem(name: "logout_uri", value: "pocketpad://auth/logout")]
-        do {
-            let callback = try await self.authenticateBrowser(url.url!)
-            guard callback.absoluteString == "pocketpad://auth/logout" else { throw MarketplaceAuthError("Unexpected logout callback.") }
-        } catch { self.notice = "Local credentials cleared. Browser sign-out was not completed." }
-        if let revocationError { throw revocationError }
+        self.notice = "Signed out on this Mac."
     } }
     func setEndpoint() { perform {
         _ = try MarketplaceAPI(baseURL: self.endpoint)
@@ -269,8 +266,8 @@ struct MarketplaceAccountView: View {
                 }
             }
             DisclosureGroup("Server connection") {
-                HStack { TextField("API base URL", text: $account.endpoint); Button("Apply") { account.setEndpoint() } }
-                Text("Use the local development server until the public service is available.").font(.callout).foregroundStyle(.secondary)
+                HStack { TextField("API base URL", text: $account.endpoint); Button("Apply") { account.setEndpoint() }; Button("Use default") { account.endpoint = MarketplaceConfiguration.productionEndpoint; account.setEndpoint() } }
+                Text("The default service is api.gamepadair.com. A custom server applies only on this Mac.").font(.callout).foregroundStyle(.secondary)
             }
             if account.identity != nil {
                 Divider()

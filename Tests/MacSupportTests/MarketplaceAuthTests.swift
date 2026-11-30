@@ -100,3 +100,85 @@ final class MarketplaceAuthTests: XCTestCase {
     }
 
 }
+
+extension MarketplaceAuthTests {
+    func testProductionEndpointForFreshAndUpgradedPreferencesPreservesOverrides() throws {
+        let suite = "endpoint-tests-" + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        XCTAssertEqual(MarketplaceConfiguration.endpoint(defaults: defaults), "https://api.gamepadair.com")
+        defaults.set(true, forKey: "setup-complete")
+        XCTAssertEqual(MarketplaceConfiguration.endpoint(defaults: defaults), "https://api.gamepadair.com")
+        for custom in ["http://127.0.0.1:8001", "https://staging.example.com"] {
+            defaults.set(custom, forKey: MarketplaceConfiguration.endpointKey)
+            XCTAssertEqual(MarketplaceConfiguration.endpoint(defaults: defaults), custom)
+        }
+        defaults.set("  ", forKey: MarketplaceConfiguration.endpointKey)
+        XCTAssertEqual(MarketplaceConfiguration.endpoint(defaults: defaults), MarketplaceConfiguration.productionEndpoint)
+    }
+    func testRestorationValidExpiredMissingAndConsumedCredentials() async throws {
+        let identity = MarketplaceIdentity(issuer: "issuer", subject: "owner")
+        var stored: OAuthTokens?
+        var exchanges = 0
+        let auth = MarketplaceAuth(read: { stored }, write: { stored = $0 }, clear: { stored = nil }, exchange: { _, _, _ in
+            exchanges += 1
+            return OAuthTokens(accessToken: "renewed", refreshToken: "next", expires: .distantFuture, identity: identity)
+        })
+        let signedOut = try await auth.restoredIdentity()
+        XCTAssertNil(signedOut)
+        stored = OAuthTokens(accessToken: "valid", refreshToken: "refresh", expires: .distantFuture, identity: identity)
+        let restored = try await auth.restoredIdentity()
+        XCTAssertEqual(restored, identity); XCTAssertEqual(exchanges, 0)
+        stored?.expires = .distantPast
+        let refreshed = try await auth.restoredIdentity()
+        XCTAssertEqual(refreshed, identity); XCTAssertEqual(exchanges, 1)
+        stored?.expires = .distantPast; stored?.refreshToken = nil
+        do { _ = try await auth.restoredIdentity(); XCTFail() }
+        catch { XCTAssertTrue((error as? MarketplaceAuthError)?.requiresSignIn == true) }
+        XCTAssertNil(stored)
+        do { _ = try await auth.accessToken(); XCTFail() }
+        catch { XCTAssertTrue((error as? MarketplaceAuthError)?.requiresSignIn == true) }
+    }
+    func testFailedRefreshRequiresSignInAndClearsConsumedCredentials() async throws {
+        var stored: OAuthTokens? = OAuthTokens(accessToken: "expired", refreshToken: "once", expires: .distantPast, identity: MarketplaceIdentity(issuer: "issuer", subject: "owner"))
+        let auth = MarketplaceAuth(read: { stored }, write: { stored = $0 }, clear: { stored = nil }, exchange: { _, _, _ in throw URLError(.notConnectedToInternet) })
+        do { _ = try await auth.restoredIdentity(); XCTFail() }
+        catch { XCTAssertTrue((error as? MarketplaceAuthError)?.requiresSignIn == true) }
+        XCTAssertNil(stored)
+    }
+    func testFailedSignInCanBeRetriedWithoutPersistingFailedCredentials() async throws {
+        var stored: OAuthTokens?
+        var fail = true
+        let identity = MarketplaceIdentity(issuer: "issuer", subject: "owner")
+        let auth = MarketplaceAuth(read: { stored }, write: { stored = $0 }, clear: { stored = nil }, exchange: { _, _, _ in
+            if fail { throw CancellationError() }
+            return OAuthTokens(accessToken: "valid", refreshToken: "refresh", expires: .distantFuture, identity: identity)
+        })
+        do { try await auth.signIn(code: "code", verifier: "verifier", nonce: "nonce"); XCTFail() } catch {}
+        XCTAssertNil(stored)
+        fail = false
+        try await auth.signIn(code: "code", verifier: "verifier", nonce: "nonce")
+        let restored = try await auth.restoredIdentity()
+        XCTAssertEqual(restored, identity)
+    }
+    func testSignOutClearsLocallyBeforeRevocationEvenWhenOffline() async throws {
+        var stored: OAuthTokens? = OAuthTokens(accessToken: "valid", refreshToken: "refresh", expires: .distantFuture, identity: MarketplaceIdentity(issuer: "issuer", subject: "owner"))
+        var revocations = 0
+        let auth = MarketplaceAuth(read: { stored }, write: { stored = $0 }, clear: { stored = nil }, exchange: { _, _, _ in XCTFail(); throw CancellationError() }, revoke: { token in
+            XCTAssertNil(stored); XCTAssertEqual(token, "refresh"); revocations += 1
+            throw URLError(.notConnectedToInternet)
+        })
+        do { try await auth.signOut(); XCTFail() }
+        catch { XCTAssertTrue(error.localizedDescription.contains("Signed out locally")) }
+        XCTAssertNil(stored); XCTAssertEqual(revocations, 1)
+        try await auth.signOut() // Already signed out is a no-op, with no further network call.
+        XCTAssertEqual(revocations, 1)
+    }
+    func testFailedSignOutCleanupDoesNotClaimRevocation() async throws {
+        let stored = OAuthTokens(accessToken: "valid", refreshToken: "refresh", expires: .distantFuture, identity: MarketplaceIdentity(issuer: "issuer", subject: "owner"))
+        let auth = MarketplaceAuth(read: { stored }, write: { _ in }, clear: { throw MarketplaceAuthError("Keychain locked") }, exchange: { _, _, _ in throw CancellationError() }, revoke: { _ in XCTFail("No revocation when cleanup failed") })
+        do { try await auth.signOut(); XCTFail() } catch { XCTAssertEqual(error.localizedDescription, "Keychain locked") }
+        let identity = try await auth.identity()
+        XCTAssertNotNil(identity)
+    }
+}

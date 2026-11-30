@@ -306,7 +306,7 @@ extension HostModel {
             do {
                 guard let identity = try await MarketplaceAuth.shared.identity() else { throw MarketplaceAuthError("Sign in before creating an AI layout.", requiresSignIn: true) }
                 guard localLayouts.contains(where: { $0.id == layout.id }) else { generatingLayouts.remove(layout.id); return }
-                let endpoint = UserDefaults.standard.string(forKey: "marketplace-api-url") ?? "http://127.0.0.1:8001"
+                let endpoint = MarketplaceConfiguration.endpoint()
                 let pending = PendingLayoutGeneration(layout: layout, requestID: UUID(), prompt: prompt, endpoint: endpoint, identity: identity)
                 var jobs = pendingGenerations; jobs[layout.id] = pending; pendingGenerations = jobs
                 matchingStarted[layout.id] = ProcessInfo.processInfo.systemUptime
@@ -487,7 +487,7 @@ struct GenerationMarketplaceChoices: View {
             }
         }
         .task {
-            let endpoint = UserDefaults.standard.string(forKey: "marketplace-api-url") ?? "http://127.0.0.1:8001"
+            let endpoint = MarketplaceConfiguration.endpoint()
             feedbackAvailable = (try? await MarketplaceAPI(baseURL: endpoint).generationFeedbackAvailable()) == true
         }
     }

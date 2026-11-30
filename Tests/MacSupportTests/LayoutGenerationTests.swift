@@ -36,6 +36,8 @@ final class LayoutGenerationTests: XCTestCase {
         api.token = { XCTFail("Capability checks must remain anonymous"); return "" }
         api.send = { request in
             XCTAssertNil(request.value(forHTTPHeaderField: "Authorization"))
+            XCTAssertEqual(request.cachePolicy, .reloadIgnoringLocalCacheData)
+            XCTAssertEqual(request.value(forHTTPHeaderField: "Cache-Control"), "no-cache")
             return (Data("{\"enabled\":false}".utf8), 200)
         }
         let available = try await api.generationAvailable()
@@ -144,5 +146,47 @@ extension LayoutGenerationTests {
                 XCTAssertTrue(error.localizedDescription.contains(response.contains("retry_at") ? "Try again after" : "marketplace choice"))
             }
         }
+    }
+}
+
+extension LayoutGenerationTests {
+    func testSetupAndCreationGateAcrossAuthenticationAndServiceStates() {
+        for signedIn in [false, true] {
+            for available in [false, true] {
+                for checking in [false, true] {
+                    var gate = LayoutCreationGate()
+                    gate.signedIn = signedIn; gate.serviceAvailable = available; gate.checkingService = checking
+                    XCTAssertEqual(gate.setupDestination("AI assist"), .ai)
+                    XCTAssertEqual(gate.setupDestination("Marketplace"), .marketplace)
+                    XCTAssertEqual(gate.setupDestination("Build manually"), .manual)
+                    XCTAssertNil(gate.setupDestination(nil))
+                    XCTAssertEqual(gate.entryAction, signedIn ? .describe : .signIn)
+                    XCTAssertEqual(gate.canCreate(name: "Test", prompt: "Fishing", useAI: true), signedIn && available && !checking)
+                    XCTAssertTrue(gate.canCreate(name: "Manual", prompt: "", useAI: false))
+                    gate.checkingSession = true
+                    XCTAssertFalse(gate.canCreate(name: "Test", prompt: "Fishing", useAI: true))
+                }
+            }
+        }
+        var gate = LayoutCreationGate(); gate.signedIn = true; gate.serviceAvailable = true
+        XCTAssertFalse(gate.canCreate(name: " ", prompt: "Fishing", useAI: true))
+        XCTAssertFalse(gate.canCreate(name: "Test", prompt: " ", useAI: true))
+        XCTAssertFalse(gate.canCreate(name: "Test", prompt: String(repeating: "x", count: 2001), useAI: true))
+        gate.busy = true
+        XCTAssertFalse(gate.canCreate(name: "Test", prompt: "Fishing", useAI: true))
+    }
+    func testCapabilityOfflineRetryAndExplicitRegionalError() async throws {
+        var api = try MarketplaceAPI(baseURL: "https://example.com")
+        api.send = { _ in throw URLError(.notConnectedToInternet) }
+        do { _ = try await api.generationAvailable(); XCTFail() } catch {}
+        api.send = { request in
+            XCTAssertEqual(request.cachePolicy, .reloadIgnoringLocalCacheData)
+            return (Data(#"{"enabled":true,"contract_version":2,"marketplace_choices":true}"#.utf8), 200)
+        }
+        let available = try await api.generationAvailable(); XCTAssertTrue(available)
+        api.token = { "test" }
+        api.send = { _ in (Data(#"{"detail":{"code":"ai_region_unavailable","message":"AI is unavailable in this region."}}"#.utf8), 403) }
+        do { _ = try await api.generation(id: UUID()); XCTFail() }
+        catch { XCTAssertEqual(error.localizedDescription, "AI is unavailable in this region.") }
     }
 }
