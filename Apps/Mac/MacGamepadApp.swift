@@ -25,6 +25,7 @@ final class HostModel: ObservableObject {
     @Published var generationErrors: [String: String] = [:]
     @Published var importingGeneratedLayouts = Set<String>()
     @Published var generationChoices: [String: LayoutGeneration] = [:]
+    var matchingStarted: [String: TimeInterval] = [:]
     var generationTasks: [String: Task<Void, Never>] = [:]
     @Published var libraryScreen: PhoneScreen? = UserDefaults.standard.data(forKey: "library-phone-screen").flatMap { try? JSONDecoder().decode(PhoneScreen.self, from: $0) }
     @Published var libraryEditorID = UUID()
@@ -594,7 +595,7 @@ struct HostView: View {
                 if model.update.connected, model.portable?.id == id { model.requestedLayoutID = id; model.syncLibrarySelection() }
             })) {
                 ForEach(mainScreenLayouts) { layout in
-                    Text(layout.name + (mainScreenLayouts.filter { $0.name == layout.name }.count > 1 ? " · " + String(layout.id.prefix(6)) : ""))
+                    Text(layout.name + (mainScreenLayouts.filter { $0.name == layout.name }.count > 1 ? " (" + String((mainScreenLayouts.filter { $0.name == layout.name }.firstIndex { $0.id == layout.id } ?? 0) + 1) + ")" : ""))
                         .tag(layout.id)
                         .disabled(model.layoutConflicts.contains { $0.mac.id == layout.id || $0.phone.id == layout.id })
                 }
@@ -732,6 +733,9 @@ struct HostView: View {
                 }
                 Section("Permissions") {
                     Button("Accessibility settings") { AccessibilityHelper.shared.show() }
+                }
+                Section("AI feedback") {
+                    PromptSharingSetting()
                 }
                 Section("Diagnostics") {
                     DiagnosticsSharingSetting()

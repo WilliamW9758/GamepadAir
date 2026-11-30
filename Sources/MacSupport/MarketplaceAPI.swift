@@ -13,7 +13,7 @@ public struct MarketplaceTag: Decodable, Identifiable {
     public let slug: String
     public let label: String
 }
-public struct MarketplaceAccount: Decodable { public let id: String }
+public struct MarketplaceAccount: Decodable { public let id: String; public let username: String? }
 public struct OwnedListing: Decodable, Identifiable {
     public let id: String
     public let title: String
@@ -54,7 +54,9 @@ public struct MarketplaceAPI {
             switch status {
             case 401: throw MarketplaceAuthError("Your session has expired. Please sign in to continue.", requiresSignIn: true)
             case 403: throw MarketplaceAuthError("This account is not allowed to perform this action.")
-            case 409: throw MarketplaceAuthError(path.contains("generations/") ? "This choice changed or is no longer available. Review the current options or choose none suitable." : "This listing changed. Refresh Your layouts before submitting a revision.", statusCode: 409)
+            case 409:
+                if path == "v1/me/username" { throw MarketplaceAuthError("That username is already taken. Choose another.") }
+                throw MarketplaceAuthError(path.contains("generations/") ? "This choice changed or is no longer available. Review the current options or choose none suitable." : "This listing changed. Refresh Your layouts before submitting a revision.", statusCode: 409)
             case 410: throw MarketplaceAuthError("This generation has expired. Your local layout is unchanged.", statusCode: 410)
             case 404: throw MarketplaceAuthError("This item or feature is unavailable on this server. Refresh and try again.")
             case 422: throw MarketplaceAuthError("The server rejected this request. Check the supplied information.")
@@ -81,6 +83,10 @@ public struct MarketplaceAPI {
         return data
     }
     public func me() async throws -> MarketplaceAccount { try JSONDecoder().decode(MarketplaceAccount.self, from: await request("v1/me")) }
+    public func setUsername(_ username: String) async throws -> MarketplaceAccount {
+        struct Body: Encodable { let username: String }
+        return try JSONDecoder().decode(MarketplaceAccount.self, from: await request("v1/me/username", method: "PUT", body: JSONEncoder().encode(Body(username: username))))
+    }
     public func owned() async throws -> [OwnedListing] {
         struct Page: Decodable { let items: [OwnedListing] }
         return try JSONDecoder().decode(Page.self, from: await request("v1/me/layouts")).items

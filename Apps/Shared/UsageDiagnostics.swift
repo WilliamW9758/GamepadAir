@@ -7,7 +7,7 @@ import Darwin
 @MainActor
 final class UsageDiagnostics: ObservableObject {
     static let shared = UsageDiagnostics()
-    static let explanation = "Share connection reliability, setup progress, update results, and performance summaries, along with your hardware model, OS version, and app build. We don’t send your button presses, layouts, game names, account details, or a persistent device ID. Sharing is optional and can be turned off in Settings."
+    static let explanation = "Share connection reliability, setup progress, update results, marketplace suggestion views, choices and positions, and performance summaries, along with your hardware model, OS version, and app build. We don’t send your prompts, button presses, layouts, game names, account details, or a persistent device ID. Sharing is optional and can be turned off in Settings."
     @Published private(set) var choice: String
     private var buffer = UsageMetricBuffer()
     private var request: URLSessionDataTask?
@@ -17,7 +17,9 @@ final class UsageDiagnostics: ObservableObject {
     private let defaults: UserDefaults
     private init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
-        choice = defaults.string(forKey: "usage-diagnostics-consent-v1") ?? "undecided"
+        // Expanded analytics requires renewed consent; keep previous refusals.
+        choice = defaults.string(forKey: "usage-diagnostics-consent-v2")
+            ?? (defaults.string(forKey: "usage-diagnostics-consent-v1") == "declined" ? "declined" : "undecided")
         let config = URLSessionConfiguration.ephemeral
         config.httpCookieStorage = nil; config.httpShouldSetCookies = false
         config.urlCache = nil; config.urlCredentialStorage = nil
@@ -36,7 +38,7 @@ final class UsageDiagnostics: ObservableObject {
     var needsConsent: Bool { choice == "undecided" }
     func choose(_ allowed: Bool) {
         choice = allowed ? "allowed" : "declined"
-        defaults.set(choice, forKey: "usage-diagnostics-consent-v1")
+        defaults.set(choice, forKey: "usage-diagnostics-consent-v2")
         buffer.setEnabled(allowed)
         requestID = UUID(); request?.cancel(); request = nil
         // Never report an update that occurred before permission was granted.
@@ -114,7 +116,7 @@ struct DiagnosticsConsentModifier: ViewModifier {
         }
         .alert("Help improve Gamepad Air?", isPresented: $showing) {
             Button("Don’t Share", role: .cancel) { diagnostics.choose(false); onReady() }
-            Button("Share Diagnostics") { diagnostics.choose(true); onReady() }
+            Button("Share Usage & Diagnostics") { diagnostics.choose(true); onReady() }
                 .keyboardShortcut(.defaultAction)
                 .tint(.blue)
         } message: { Text(UsageDiagnostics.explanation) }
@@ -126,5 +128,14 @@ struct DiagnosticsSharingSetting: View {
     var body: some View {
         Toggle("Share usage and diagnostics", isOn: Binding(get: { diagnostics.allowed }, set: diagnostics.choose))
         Text(UsageDiagnostics.explanation).font(.callout).foregroundStyle(.secondary)
+    }
+}
+
+struct PromptSharingSetting: View {
+    @AppStorage("ai-matching-prompt-sharing-v1") private var enabled = false
+    var body: some View {
+        Toggle("Share AI requests to improve matching", isOn: $enabled)
+        Text("Off by default. When you reject marketplace suggestions, share your exact request and those suggestions for up to 7 days, linked to your account. Separate from anonymous usage analytics. This choice is remembered for future requests; turning it off stops future sharing.")
+            .font(.callout).foregroundStyle(.secondary)
     }
 }

@@ -56,7 +56,7 @@ struct LayoutCreationView: View {
                     } catch { self.error = error.localizedDescription }
                 }.disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || (useAI && (!aiAvailable || checkingAI || account.identity == nil || prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || prompt.count > 2000)))
             }
-        }.padding(24).frame(width: 420).buttonStyle(PadActionStyle()).task(id: capabilityRequest) {
+        }.padding(24).frame(width: 420).buttonStyle(PadActionStyle()).modifier(UsernamePrompt(account: account)).task(id: capabilityRequest) {
             guard source == nil else { checkingAI = false; return }
             checkingAI = true; availabilityError = nil
             account.identity = try? await MarketplaceAuth.shared.identity()

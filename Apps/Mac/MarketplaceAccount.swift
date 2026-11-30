@@ -3,6 +3,8 @@ import AuthenticationServices
 
 @MainActor final class MarketplaceAccountModel: NSObject, ObservableObject, ASWebAuthenticationPresentationContextProviding {
     @Published var identity: MarketplaceIdentity?
+    @Published var username: String?
+    @Published var needsUsername = false
     @Published var accountID: String?
     @Published var busy = false
     @Published var notice: String?
@@ -25,7 +27,7 @@ import AuthenticationServices
         catalogVersion = UUID()
     }
     private func clearAccountState() {
-        identity = nil; accountID = nil; listings = []; reviews = [:]
+        identity = nil; accountID = nil; username = nil; needsUsername = false; listings = []; reviews = [:]
         blockedCreators = Set(UserDefaults.standard.stringArray(forKey: localBlocksKey) ?? [])
         catalogVersion = UUID()
     }
@@ -119,7 +121,7 @@ import AuthenticationServices
             let loadedAccount = try await client.me()
             let loadedListings = try await client.owned()
             guard !busy, identity == startingIdentity else { return }
-            accountID = loadedAccount.id; listings = loadedListings
+            accountID = loadedAccount.id; username = loadedAccount.username; listings = loadedListings
             let blocks = Set(try await client.blocks())
             guard !busy, identity == startingIdentity else { return }
             if blocks != blockedCreators { blockedCreators = blocks; catalogVersion = UUID() }
@@ -146,13 +148,19 @@ import AuthenticationServices
     func loadAccount() async throws {
         catalogVersion = UUID()
         let client = try api
-        accountID = try await client.me().id
+        let loaded = try await client.me()
+        accountID = loaded.id; username = loaded.username; needsUsername = loaded.username == nil
         listings = try await client.owned()
         reviews = [:]
         for listing in listings { reviews[listing.id] = try await client.review(listing) }
         try await refreshBlocks()
         catalogVersion = UUID()
     }
+    func saveUsername(_ value: String) { perform {
+        let result = try await self.api.setUsername(value)
+        self.username = result.username; self.needsUsername = false
+        self.notice = nil; self.catalogVersion = UUID()
+    } }
     func signIn() { perform {
         let state = try MarketplaceOAuth.random(), nonce = try MarketplaceOAuth.random(), verifier = try MarketplaceOAuth.random()
         let callback = try await self.authenticateBrowser(MarketplaceOAuth.authorizationURL(state: state, nonce: nonce, verifier: verifier))
@@ -206,7 +214,10 @@ struct MarketplaceAccountView: View {
                 }
                 Spacer()
                 if account.identity == nil { Button("Sign in with Apple") { account.signIn() } }
-                else { Button("Sign out") { account.signOut() } }
+                else {
+                    Button(account.username.map { "@" + $0 } ?? "Set username") { account.needsUsername = true }
+                    Button("Sign out") { account.signOut() }
+                }
             }
             if account.busy { ProgressView().controlSize(.small) }
             if let notice = account.notice { Text(notice).textSelection(.enabled).foregroundStyle(.secondary) }
@@ -382,7 +393,7 @@ private struct MarketplaceSubmissionView: View {
                     Picker("Layout", selection: $selectedLayoutID) {
                         Text("Choose a layout").tag("")
                         ForEach(layouts) { layout in
-                            Text(layout.name + (layout.isPreset ? " · preset" : "") + (layouts.filter { $0.name == layout.name }.count > 1 ? " · " + String(layout.id.prefix(6)) : ""))
+                            Text(layout.name + (layout.isPreset ? " · preset" : "") + (layouts.filter { $0.name == layout.name }.count > 1 ? " (" + String((layouts.filter { $0.name == layout.name }.firstIndex { $0.id == layout.id } ?? 0) + 1) + ")" : ""))
                                 .tag(layout.id)
                         }
                     }.pickerStyle(.menu)
@@ -548,5 +559,32 @@ private struct MarketplaceSubmissionView: View {
             do { try await account.loadAccount(); account.notice = confirmation }
             catch { account.notice = confirmation + " Could not refresh My submissions: " + error.localizedDescription }
         }
+    }
+}
+
+struct UsernamePrompt: ViewModifier {
+    @ObservedObject var account: MarketplaceAccountModel
+    func body(content: Content) -> some View {
+        content.sheet(isPresented: $account.needsUsername) { UsernameSetup(account: account) }
+    }
+}
+private struct UsernameSetup: View {
+    @ObservedObject var account: MarketplaceAccountModel
+    @State private var value = ""
+    private var valid: Bool { value.range(of: "^[a-z0-9][a-z0-9_]{2,23}$", options: .regularExpression) != nil }
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            Text("Choose your username").font(.title2.bold())
+            Text("This name will appear publicly beside layouts you share.").foregroundStyle(.secondary)
+            TextField("Username", text: $value).textFieldStyle(.roundedBorder)
+                .onChange(of: value) { _, new in value = new.lowercased() }
+            Text("3–24 lowercase letters, numbers or underscores. Start with a letter or number.").font(.callout).foregroundStyle(.secondary)
+            if let notice = account.notice { Text(notice).foregroundStyle(.orange) }
+            HStack {
+                Button("Not now") { account.needsUsername = false }.disabled(account.busy)
+                Spacer()
+                Button("Save username") { account.saveUsername(value) }.disabled(!valid || account.busy).buttonStyle(PadActionStyle(prominent: true))
+            }
+        }.padding(24).frame(width: 440).onAppear { value = account.username ?? "" }
     }
 }

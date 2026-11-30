@@ -134,6 +134,7 @@ struct MarketplaceView: View {
                 }
             }.padding(24)
         }
+        .modifier(UsernamePrompt(account: account))
         .task {
             account.restore(); await browse()
             while !Task.isCancelled {

@@ -2,6 +2,8 @@ import Foundation
 
 /// Closed vocabulary: no input content, names, identifiers or error descriptions.
 public enum UsageMetric: String, Codable, CaseIterable {
+    case matchShown1, matchShown2, matchShown3, matchAccepted1, matchAccepted2, matchAccepted3
+    case matchSkipped1, matchSkipped2, matchSkipped3, matchDeclined, matchingTime
     case setupStarted, setupCompleted, connectionAttempt, connectionConnected
     case connectionFailed, connectionDisconnected, connectionStopped, phoneConnectionEnded
     case connectTime, reconnectTime, inputProcessingTime

@@ -261,6 +261,7 @@ extension HostModel {
     }
     func canResumeGeneration(_ id: String) -> Bool { pendingGenerations[id] != nil }
     fileprivate func removeGeneration(_ id: String) {
+        matchingStarted[id] = nil
         generationChoices[id] = nil
         var jobs = pendingGenerations; jobs.removeValue(forKey: id); pendingGenerations = jobs
     }
@@ -308,6 +309,7 @@ extension HostModel {
                 let endpoint = UserDefaults.standard.string(forKey: "marketplace-api-url") ?? "http://127.0.0.1:8001"
                 let pending = PendingLayoutGeneration(layout: layout, requestID: UUID(), prompt: prompt, endpoint: endpoint, identity: identity)
                 var jobs = pendingGenerations; jobs[layout.id] = pending; pendingGenerations = jobs
+                matchingStarted[layout.id] = ProcessInfo.processInfo.systemUptime
                 resumeGenerations()
             } catch { generatingLayouts.remove(layout.id); generationErrors[layout.id] = error.localizedDescription }
         }
@@ -345,6 +347,9 @@ extension HostModel {
                         try Task.checkCancellation()
                         guard try await MarketplaceAuth.shared.identity() == pending.identity else { throw MarketplaceAuthError("Sign in to the account that started this generation.", requiresSignIn: true) }
                         if job.status == "marketplace" {
+                            if let start = self.matchingStarted.removeValue(forKey: id) {
+                                UsageDiagnostics.shared.record(.matchingTime, milliseconds: (ProcessInfo.processInfo.systemUptime - start) * 1000)
+                            }
                             self.generationChoices[id] = job
                             return // No polling while a suitability decision is needed.
                         }
@@ -399,7 +404,8 @@ struct GenerationMarketplaceChoices: View {
     @State private var previews: [String: LocalLayout] = [:]
     @State private var previewErrors: [String: String] = [:]
     @State private var retry = 0
-    @State private var shareFeedback = false
+    @AppStorage("ai-matching-prompt-sharing-v1") private var shareFeedback = false
+    @State private var shownPages: Set<Int> = []
     @State private var feedbackAvailable = false
     // Keep the service's suggestion order, and never show more than three offers.
     private var candidates: [LayoutGenerationCandidate] { Array((job.candidates ?? []).prefix(3)) }
@@ -436,11 +442,7 @@ struct GenerationMarketplaceChoices: View {
                 VStack(alignment: .leading, spacing: 20) {
                     Text("None of these layouts fit your request?").font(.headline)
                     Text("AI can create a new layout for you. You can also go back and choose a marketplace layout.").foregroundStyle(.secondary)
-                    if feedbackAvailable {
-                        Toggle("Share this request and rejected suggestions to improve matching", isOn: $shareFeedback)
-                        Text("Optional. Includes your exact description and suggested layouts, linked to this request for up to 7 days. Separate from anonymous diagnostics.")
-                            .font(.caption).foregroundStyle(.secondary)
-                    }
+
                 }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
             }
             if let error = model.generationErrors[layoutID] { Text(error).foregroundStyle(.orange).lineLimit(2) }
@@ -450,21 +452,30 @@ struct GenerationMarketplaceChoices: View {
                 Spacer()
                 if let candidate {
                     Button("Use this layout") {
+                        UsageDiagnostics.shared.record([.matchAccepted1, .matchAccepted2, .matchAccepted3][page])
                         model.decideGeneration(layoutID, candidate: candidate)
                         onDecision()
                     }.disabled(previews[candidate.id] == nil || busy)
                         .buttonStyle(PadActionStyle(prominent: true))
-                    Button("Next") { page = min(candidates.count, page + 1) }.disabled(busy)
+                    Button("Next") {
+                        UsageDiagnostics.shared.record([.matchSkipped1, .matchSkipped2, .matchSkipped3][page])
+                        page = min(candidates.count, page + 1)
+                    }.disabled(busy)
                 } else {
                     Button("None fit — generate my layout") {
-                        model.decideGeneration(layoutID, candidate: nil, shareFeedback: shareFeedback)
+                        UsageDiagnostics.shared.record(.matchDeclined)
+                        model.decideGeneration(layoutID, candidate: nil, shareFeedback: shareFeedback && feedbackAvailable)
                         onDecision()
                     }.disabled(busy).buttonStyle(PadActionStyle(prominent: true))
                 }
             }
         }.padding(24)
         .task(id: "\(candidate?.id ?? "final")-\(retry)") {
-            guard let candidate, previews[candidate.id] == nil else { return }
+            guard let candidate else { return }
+            if shownPages.insert(page).inserted {
+                UsageDiagnostics.shared.record([.matchShown1, .matchShown2, .matchShown3][page])
+            }
+            guard previews[candidate.id] == nil else { return }
             previewErrors[candidate.id] = nil
             do {
                 let loaded = try await model.inspectGenerationCandidate(layoutID, candidate: candidate)
