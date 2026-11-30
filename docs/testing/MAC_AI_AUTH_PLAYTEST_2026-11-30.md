@@ -37,8 +37,21 @@ Both builds succeeded:
 
 Mac `codesign --verify --deep --strict` passed. Logs: `/tmp/PocketPadPlaytestFix-tests.log`, `/tmp/PocketPadPlaytestFix-mac.log`, `/tmp/PocketPadPlaytestFix-phone.log`.
 
-## Native verification boundary
+## Native verification
 
-The backend/testing chat owns native verification against this exact Mac build. The user completed real Apple sign-in in the installed previous build before handoff, preparing a persisted-session upgrade check. At this record's creation, verification of the updated build's restored session, info popover, cancellation and offline recovery is still pending.
+The backend/testing chat verified the exact signed Mac build above. Local evidence: `server/.local/playtester-ai-20261130/native-verification.json` (not committed).
 
-The tests above use injected credentials, stores and transports; they do not establish every real Apple/browser or physical-phone outcome. Setup routing is exercised through shared state logic; a complete connected-phone setup walkthrough is outstanding. Profile/username failure notices and prompt retention were reviewed in the view code, not exercised through a live failing account endpoint. No paid generation, publication, release, or local layout migration was performed for this fix.
+| Native case | Observed result |
+| --- | --- |
+| Real Apple sign-in in the previously installed app, followed by starting the corrected build | Session persisted; AI opened the description without redundant sign-in; a filled form enabled Agree & Create (not submitted) |
+| Information button and Check again | Explanation popover opened; rechecking preserved typed name and description |
+| Sign-out | Displayed Signed out on this Mac without opening hosted browser logout |
+| Temporarily unreachable API (`http://127.0.0.1:9`) | Visible connection error and retry; AI remained selectable and offered sign-in |
+| Cancel sign-in prompt while API unavailable | AI form retained; switching AI off enabled manual creation |
+| Real sign-in while API unavailable, then Use default | Connection error remained visible; restoring production loaded the account and restored normal AI entry |
+
+All 34 pre-existing local layout records were unchanged. The account was left signed in, the production endpoint restored, and blank forms canceled. The signed test build remains running; the installed app was not replaced. No paid generation or publication occurred.
+
+## Remaining verification limits
+
+Automated credential/store/transport tests do not establish every real Apple/browser outcome. Native cancellation above covered the app's sign-in confirmation prompt; browser cancellation and expired-token failures remain simulated coverage. Setup routing is exercised through shared state logic; a complete connected-phone setup walkthrough is outstanding. The info popover was clicked successfully; hover behavior was not separately recorded. Offline account loading was exercised natively, but a specific username-validation failure was not. Public updater packaging was not released or tested through an actual update distribution. No release or local layout migration was performed for this fix.
