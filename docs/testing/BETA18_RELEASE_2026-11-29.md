@@ -21,3 +21,7 @@ Both release archives use build 18. Updated the stale bundled privacy text to ma
 User approved opening generation to signed-in beta testers. Removed the operator-only account allowlist in the existing non-secret runtime settings, preserving standard 5 generations per rolling 72 hours, owner override 50, global daily reservation cap $100, single worker concurrency and existing search guards. Saved previous settings on the host for rollback. API and worker restarted successfully; a non-owner identity passes the allowlist gate. Authentication remains required. This does not create a second real Apple tester account; authenticated owner UI and backend auth/ownership tests cover the flow.
 
 Publication status is recorded after artifact verification. Apple review and broad hardware/gameplay compatibility are separate from these checks.
+
+## Artifact status
+
+iPhone build 18 upload succeeded at 22:33 local time. App Store Connect browser authentication expired before group assignment; external availability is not yet confirmed. Mac archive notarization/export succeeded; Developer ID, hardened runtime, stapling, resource validation and DMG checks passed. Installed notarized Mac build 18 launched with the existing local layouts and preferences. Public DMG downloaded successfully with SHA256 `2106e65bf7b8ca346c35f156222297be3455364103e64ab161cfd437f0cb4ed0`. Signed Sparkle appcast prepared and published after asset verification. A fresh automatic-update install from 17 was not performed in this pass.

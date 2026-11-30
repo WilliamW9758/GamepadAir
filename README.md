@@ -7,7 +7,7 @@
 Xbox · PlayStation · Keyboard & mouse<br>
 USB · Wi-Fi · Bluetooth
 
-**[Download for Mac](https://github.com/WilliamW9758/GamepadAir/releases/download/v1.0-beta.17/GamepadAir-1.0-build17.dmg)** · **[Join the iPhone beta](https://testflight.apple.com/join/ZaVJEpX3)**
+**[Download for Mac](https://github.com/WilliamW9758/GamepadAir/releases/download/v1.0-beta.18/GamepadAir-1.0-build18.dmg)** · **[Join the iPhone beta](https://testflight.apple.com/join/ZaVJEpX3)**
 
 [Report a bug](https://github.com/WilliamW9758/GamepadAir/issues) · [Roadmap](docs/RELEASE_PLAN.md)
 
@@ -29,19 +29,19 @@ USB · Wi-Fi · Bluetooth
 
 Free public beta · **macOS 15+** · **iOS 17+**
 
-1. **[Download the Mac app](https://github.com/WilliamW9758/GamepadAir/releases/download/v1.0-beta.17/GamepadAir-1.0-build17.dmg)**, open the DMG, and drag **Gamepad Air** to Applications. Signed and notarized by Apple.
+1. **[Download the Mac app](https://github.com/WilliamW9758/GamepadAir/releases/download/v1.0-beta.18/GamepadAir-1.0-build18.dmg)**, open the DMG, and drag **Gamepad Air** to Applications. Signed and notarized by Apple.
 2. **[Join the iPhone beta in TestFlight](https://testflight.apple.com/join/ZaVJEpX3)** and install Gamepad Air.
 3. Open both apps, connect your iPhone with a USB data cable, and follow setup. Keep the iPhone app open while playing.
 
-Update to **build 17 on both devices** for compatible layout synchronization. No Xcode, Developer Mode, or account is needed for local play. Keyboard/mouse output needs Accessibility permission on Mac. Game compatibility and Steam Input settings vary.
+Mac **build 18** is available now. iPhone build 18 has been uploaded and is awaiting TestFlight group enablement; the public link currently offers the previously approved build. Keep both devices updated when TestFlight offers the new version. No Xcode, Developer Mode, or account is needed for local play. Keyboard/mouse output needs Accessibility permission on Mac. Game compatibility and Steam Input settings vary.
 
 Mac build 14 can install this release through **Gamepad Air → Check for Updates**. Build 13 or earlier needs one manual download. Build 15 checks at launch and every six hours, with a quiet update notice; change preferences in General → Updates.
 
-[Release notes](https://github.com/WilliamW9758/GamepadAir/releases/tag/v1.0-beta.17) · [Report a bug](https://github.com/WilliamW9758/GamepadAir/issues)
+[Release notes](https://github.com/WilliamW9758/GamepadAir/releases/tag/v1.0-beta.18) · [Report a bug](https://github.com/WilliamW9758/GamepadAir/issues)
 
 ### Community layouts
 
-Browse and download layouts from the Mac Marketplace, or sign in with Apple to submit your own. AI-assisted creation is coming later and is currently disabled.
+Browse and download layouts from the Mac Marketplace, or sign in with Apple to submit your own. AI-assisted creation on Mac searches the marketplace first, then creates a private draft if none fit. Sign in with Apple to try it: five generations per rolling three days, subject to shared capacity. Review generated mappings before playing.
 
 ### For developers
 
