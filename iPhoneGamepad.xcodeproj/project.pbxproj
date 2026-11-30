@@ -68,10 +68,10 @@
 "CLANG_WARN_INT_CONVERSION" = "YES";
 "CLANG_WARN_STRICT_PROTOTYPES" = "YES";
 "CLANG_WARN_CONSTANT_CONVERSION" = "YES";
-"SWIFT_COMPILATION_MODE" = "wholemodule";
+"GCC_WARN_UNDECLARED_SELECTOR" = "YES";
 "DEAD_CODE_STRIPPING" = "YES";
 "CLANG_WARN_OBJC_LITERAL_CONVERSION" = "YES";
-"GCC_WARN_UNDECLARED_SELECTOR" = "YES";
+"GCC_WARN_UNUSED_VARIABLE" = "YES";
 "CLANG_WARN__DUPLICATE_METHOD_MATCH" = "YES";
 "CLANG_WARN_EMPTY_BODY" = "YES";
 "GCC_WARN_64_TO_32_BIT_CONVERSION" = "YES";
@@ -84,7 +84,7 @@
 "CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS" = "YES";
 "CLANG_WARN_UNREACHABLE_CODE" = "YES";
 "ENABLE_STRICT_OBJC_MSGSEND" = "YES";
-"GCC_WARN_UNUSED_VARIABLE" = "YES";
+"SWIFT_COMPILATION_MODE" = "wholemodule";
 };
 "name" = "Release";
 };
@@ -149,6 +149,12 @@
 "EF417F2FB5BFFE5849B3026D");
 "runOnlyForDeploymentPostprocessing" = "0";
 };
+"CBF7AA7946BB8E090D18A857" = {
+"path" = "Apps/Shared/UsageDiagnostics.swift";
+"isa" = "PBXFileReference";
+"lastKnownFileType" = "sourcecode.swift";
+"sourceTree" = "SOURCE_ROOT";
+};
 "C84EAA2392046756F8E36899" = {
 "isa" = "PBXBuildFile";
 "productRef" = "EB8C770C198FBCE3D01EBCEF";
@@ -173,7 +179,7 @@
 "baseConfigurationReference" = "CAE662172FD450BB0CD710A7";
 "isa" = "XCBuildConfiguration";
 "buildSettings" = {
-"GENERATE_INFOPLIST_FILE" = "YES";
+"COMBINE_HIDPI_IMAGES" = "YES";
 "MARKETING_VERSION" = "1.0";
 "EXECUTABLE_NAME" = "MacGamepad";
 "CURRENT_PROJECT_VERSION" = "1";
@@ -195,7 +201,7 @@
 "ENABLE_APP_SANDBOX" = "NO";
 "CLANG_ENABLE_OBJC_WEAK" = "YES";
 "INFOPLIST_FILE" = "Config/MacInfo.plist";
-"COMBINE_HIDPI_IMAGES" = "YES";
+"GENERATE_INFOPLIST_FILE" = "YES";
 };
 "name" = "Debug";
 };
@@ -249,7 +255,7 @@
 "buildSettings" = {
 "CODE_SIGN_ENTITLEMENTS" = "Config/Gamepad.entitlements";
 "MARKETING_VERSION" = "1.0";
-"GENERATE_INFOPLIST_FILE" = "YES";
+"COMBINE_HIDPI_IMAGES" = "YES";
 "EXECUTABLE_NAME" = "MacGamepad";
 "CURRENT_PROJECT_VERSION" = "1";
 "PRODUCT_BUNDLE_IDENTIFIER" = "$(BUNDLE_PREFIX).mac";
@@ -270,7 +276,7 @@
 "CLANG_ENABLE_OBJC_WEAK" = "YES";
 "ENABLE_HARDENED_RUNTIME" = "YES";
 "INFOPLIST_FILE" = "Config/MacInfo.plist";
-"COMBINE_HIDPI_IMAGES" = "YES";
+"GENERATE_INFOPLIST_FILE" = "YES";
 };
 "name" = "Gamepad";
 };
@@ -383,7 +389,7 @@
 "CLANG_WARN_STRICT_PROTOTYPES" = "YES";
 "CLANG_WARN_CONSTANT_CONVERSION" = "YES";
 "DEAD_CODE_STRIPPING" = "YES";
-"GCC_WARN_UNDECLARED_SELECTOR" = "YES";
+"GCC_WARN_UNUSED_VARIABLE" = "YES";
 "CLANG_WARN_OBJC_LITERAL_CONVERSION" = "YES";
 "CLANG_WARN__DUPLICATE_METHOD_MATCH" = "YES";
 "CLANG_WARN_EMPTY_BODY" = "YES";
@@ -397,7 +403,7 @@
 "CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS" = "YES";
 "CLANG_WARN_UNREACHABLE_CODE" = "YES";
 "ENABLE_STRICT_OBJC_MSGSEND" = "YES";
-"GCC_WARN_UNUSED_VARIABLE" = "YES";
+"GCC_WARN_UNDECLARED_SELECTOR" = "YES";
 };
 "name" = "Gamepad";
 };
@@ -434,6 +440,12 @@
 "buildConfigurations" = ("488864B3D19480A82F7F1786",
 "35B1014F135DE9B45529B733",
 "75E9A99EA01EE7D85A0EECBC");
+};
+"B6A14228E9D8E6B06E2E438D" = {
+"path" = "Sources/GamepadCore/UsageMetrics.swift";
+"isa" = "PBXFileReference";
+"lastKnownFileType" = "sourcecode.swift";
+"sourceTree" = "SOURCE_ROOT";
 };
 "B293FD6C5185ED5A711310E3" = {
 "isa" = "XCConfigurationList";
@@ -495,6 +507,10 @@
 "34316FD487C56D2E36B540CC" = {
 "isa" = "PBXBuildFile";
 "fileRef" = "0CCD2A7BF7919099491D73F2";
+};
+"EF417F2FB5BFFE5849B3026D" = {
+"isa" = "PBXBuildFile";
+"fileRef" = "CBF7AA7946BB8E090D18A857";
 };
 "AAF256298D590C81EE039607" = {
 "isa" = "PBXBuildFile";
@@ -634,6 +650,10 @@
 "isa" = "PBXBuildFile";
 "fileRef" = "7839B040121CA952E6B34C56";
 };
+"ECFF6507E116255B1A9B2CA2" = {
+"isa" = "PBXBuildFile";
+"fileRef" = "CBF7AA7946BB8E090D18A857";
+};
 "73B8EEE998C35FEAC532BCDC" = {
 "path" = "Sources/GamepadCore/LayoutDocumentEditing.swift";
 "isa" = "PBXFileReference";
@@ -680,7 +700,7 @@
 };
 "AD8EFA95C63695E0266D96ED" = {
 "isa" = "PBXBuildFile";
-"fileRef" = "0B1C71BDAFA77CCA663D0969";
+"fileRef" = "9871FE3C9C36C61F98F0EDF5";
 };
 "79EB564D9BA99E701C564AEA" = {
 "path" = "Apps/Mac/PhoneDiscovery.swift";
@@ -999,6 +1019,10 @@
 "lastKnownFileType" = "sourcecode.swift";
 "sourceTree" = "SOURCE_ROOT";
 };
+"176814FD3596A6AFC8F8EEE3" = {
+"isa" = "PBXBuildFile";
+"fileRef" = "B6A14228E9D8E6B06E2E438D";
+};
 "9F5EC83DC7F97AE04243DA8D" = {
 "isa" = "PBXFileReference";
 "lastKnownFileType" = "folder.icon";
@@ -1188,7 +1212,7 @@
 "baseConfigurationReference" = "CAE662172FD450BB0CD710A7";
 "isa" = "XCBuildConfiguration";
 "buildSettings" = {
-"GENERATE_INFOPLIST_FILE" = "YES";
+"COMBINE_HIDPI_IMAGES" = "YES";
 "MARKETING_VERSION" = "1.0";
 "EXECUTABLE_NAME" = "MacGamepad";
 "CURRENT_PROJECT_VERSION" = "1";
@@ -1211,7 +1235,7 @@
 "CLANG_ENABLE_OBJC_WEAK" = "YES";
 "ENABLE_HARDENED_RUNTIME" = "YES";
 "INFOPLIST_FILE" = "Config/MacInfo.plist";
-"COMBINE_HIDPI_IMAGES" = "YES";
+"GENERATE_INFOPLIST_FILE" = "YES";
 };
 "name" = "Release";
 };
@@ -1317,6 +1341,10 @@
 "lastKnownFileType" = "sourcecode.swift";
 "sourceTree" = "SOURCE_ROOT";
 };
+"0C671EDE91EEDE5786D56974" = {
+"isa" = "PBXBuildFile";
+"fileRef" = "B6A14228E9D8E6B06E2E438D";
+};
 "19F479106CE8C3BA8C106518" = {
 "isa" = "PBXGroup";
 "sourceTree" = "<group>";
@@ -1392,7 +1420,9 @@
 "4D3C8410D56C3A60F7450DAC",
 "7D5B3CC63EB90E98825EF205",
 "B6A14228E9D8E6B06E2E438D",
-"CBF7AA7946BB8E090D18A857");
+"CBF7AA7946BB8E090D18A857",
+"6B3AC96BBD35FC198BBDD489",
+"9871FE3C9C36C61F98F0EDF5");
 };
 "5E20270B8D83FA3B205C2A6A" = {
 "isa" = "PBXBuildFile";
@@ -1456,33 +1486,17 @@
 "lastKnownFileType" = "sourcecode.swift";
 "sourceTree" = "SOURCE_ROOT";
 };
-"B6A14228E9D8E6B06E2E438D" = {
+"6B3AC96BBD35FC198BBDD489" = {
 "isa" = "PBXFileReference";
 "lastKnownFileType" = "sourcecode.swift";
-"path" = "Sources/GamepadCore/UsageMetrics.swift";
+"path" = "Sources/LayoutInspect/main.swift";
 "sourceTree" = "SOURCE_ROOT";
 };
-"176814FD3596A6AFC8F8EEE3" = {
-"isa" = "PBXBuildFile";
-"fileRef" = "B6A14228E9D8E6B06E2E438D";
-};
-"0C671EDE91EEDE5786D56974" = {
-"isa" = "PBXBuildFile";
-"fileRef" = "B6A14228E9D8E6B06E2E438D";
-};
-"CBF7AA7946BB8E090D18A857" = {
+"9871FE3C9C36C61F98F0EDF5" = {
 "isa" = "PBXFileReference";
-"lastKnownFileType" = "sourcecode.swift";
-"path" = "Apps/Shared/UsageDiagnostics.swift";
+"lastKnownFileType" = "text.xml";
+"path" = "Config/Mac/PrivacyInfo.xcprivacy";
 "sourceTree" = "SOURCE_ROOT";
-};
-"EF417F2FB5BFFE5849B3026D" = {
-"isa" = "PBXBuildFile";
-"fileRef" = "CBF7AA7946BB8E090D18A857";
-};
-"ECFF6507E116255B1A9B2CA2" = {
-"isa" = "PBXBuildFile";
-"fileRef" = "CBF7AA7946BB8E090D18A857";
 };
 };
 "rootObject" = "244210E48437B6556980A702";

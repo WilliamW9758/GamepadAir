@@ -27,15 +27,24 @@ def check(app):
         assert info.get(key), f"Missing {key}"
     assert privacy.get("NSPrivacyTracking") is False, "Unexpected tracking declaration"
     collected = privacy.get("NSPrivacyCollectedDataTypes", [])
-    assert {entry["NSPrivacyCollectedDataType"] for entry in collected} == {
-        "NSPrivacyCollectedDataTypeProductInteraction",
-        "NSPrivacyCollectedDataTypePerformanceData",
-        "NSPrivacyCollectedDataTypeOtherDiagnosticData",
-    }, "Review changed collection practices"
+    analytics = ["NSPrivacyCollectedDataTypePurposeAnalytics"]
+    functionality = ["NSPrivacyCollectedDataTypePurposeAppFunctionality"]
+    expected = {
+        "NSPrivacyCollectedDataTypeProductInteraction": (False, analytics),
+        "NSPrivacyCollectedDataTypePerformanceData": (False, analytics),
+        "NSPrivacyCollectedDataTypeOtherDiagnosticData": (False, analytics),
+    }
+    if mac:
+        expected.update({
+            "NSPrivacyCollectedDataTypeUserID": (True, functionality),
+            "NSPrivacyCollectedDataTypeOtherUserContent": (True, functionality + analytics),
+        })
+    assert {entry["NSPrivacyCollectedDataType"] for entry in collected} == set(expected), "Review changed collection practices"
     for entry in collected:
-        assert entry["NSPrivacyCollectedDataTypeLinked"] is False
+        linked, purposes = expected[entry["NSPrivacyCollectedDataType"]]
+        assert entry["NSPrivacyCollectedDataTypeLinked"] is linked
         assert entry["NSPrivacyCollectedDataTypeTracking"] is False
-        assert entry["NSPrivacyCollectedDataTypePurposes"] == ["NSPrivacyCollectedDataTypePurposeAnalytics"]
+        assert entry["NSPrivacyCollectedDataTypePurposes"] == purposes
     reasons = {entry["NSPrivacyAccessedAPIType"]: entry["NSPrivacyAccessedAPITypeReasons"]
                for entry in privacy["NSPrivacyAccessedAPITypes"]}
     assert "CA92.1" in reasons.get("NSPrivacyAccessedAPICategoryUserDefaults", [])

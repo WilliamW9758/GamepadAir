@@ -104,6 +104,18 @@ for kind, key, build in [("PBXFrameworksBuildPhase", "Sparkle-frameworks", link)
 for config in objects[mac["buildConfigurationList"]]["buildConfigurations"]:
     objects[config]["buildSettings"]["LD_RUNPATH_SEARCH_PATHS"] = "$(inherited) @executable_path/../Frameworks"
 
+# Mac account and AI content disclosures do not apply to the paired iPhone.
+mac_privacy_path = "Config/Mac/PrivacyInfo.xcprivacy"
+mac_privacy_ref = identifier(mac_privacy_path)
+objects[mac_privacy_ref] = dict(isa="PBXFileReference", lastKnownFileType="text.xml", path=mac_privacy_path, sourceTree="SOURCE_ROOT")
+if mac_privacy_ref not in main_group["children"]:
+    main_group["children"].append(mac_privacy_ref)
+mac_resources = next(objects[key] for key in mac["buildPhases"] if objects[key]["isa"] == "PBXResourcesBuildPhase")
+for build_id in mac_resources["files"]:
+    ref = objects[build_id].get("fileRef")
+    if objects.get(ref, {}).get("path") == "Config/PrivacyInfo.xcprivacy":
+        objects[build_id]["fileRef"] = mac_privacy_ref
+
 def serialize(value):
     if isinstance(value, dict):
         return "{\n" + "".join(f"{json.dumps(key)} = {serialize(item)};\n" for key, item in value.items()) + "}"
