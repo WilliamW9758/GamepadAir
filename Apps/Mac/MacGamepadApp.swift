@@ -337,8 +337,8 @@ struct HostView: View {
         self.model = model; _step = State(initialValue: initialStep)
     }
     private var connectionReady: Bool {
-        model.transport == .usb || (WirelessSettings.validCode(model.pairingCode) &&
-            (model.selectedPhone != nil || (model.transport == .wifi && manualAddress && !model.wirelessHost.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)))
+        ConnectionReadiness.canConnect(transport: model.transport, pairingCode: model.pairingCode,
+            selectedPhone: model.selectedPhone, manualAddress: manualAddress, wirelessHost: model.wirelessHost)
     }
     private var canStart: Bool {
         guard connectionReady else { return false }
@@ -522,7 +522,7 @@ struct HostView: View {
             if connected && !isSettingUp && quickConnection && pairingAttempt {
                 pairingAttempt = false
                 quickConnection = false
-                showingSettings = false
+                if !model.update.message.hasPrefix("Input unavailable:") { showingSettings = false }
             }
         }
         .onChange(of: model.update.layout?.acknowledgment) { _, acknowledgment in
@@ -543,7 +543,9 @@ struct HostView: View {
             if model.mode == .keyboardMouse { accessibilityAllowed = KeyboardMousePermissions.allowed }
         }
         .onChange(of: model.transport) { _, transport in model.selectedPhone = nil; manualAddress = false; discovery.search(transport) }
-        .onChange(of: model.running) { _, running in if running { discovery.stop() } }
+        .onChange(of: model.running) { _, running in
+            if running { discovery.stop() } else { pairingAttempt = false }
+        }
         .onDisappear { discovery.stop(); AccessibilityHelper.shared.dismiss() }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             accessibilityAllowed = KeyboardMousePermissions.allowed
@@ -688,12 +690,13 @@ struct HostView: View {
                     if quickConnection || !model.running {
                         quickConnectionView
                     } else {
-                        Label(model.update.connected ? "Ready to play" : model.update.message,
+                        Label(model.update.connected ? (model.update.message.hasPrefix("Input unavailable:") ? "Connected · input needs attention" : "Ready to play") : model.update.message,
                               systemImage: model.update.connected ? "checkmark.circle.fill" : "antenna.radiowaves.left.and.right").font(.title2)
                         LabeledContent("Connection", value: model.transport.rawValue)
                         LabeledContent("Input", value: model.mode == .keyboardMouse ? "Keyboard & mouse" : "Controller")
                         Divider()
                         Text(model.update.interpretedInput).font(.body.monospaced()).foregroundStyle(.secondary)
+                        inputRecoveryView
                         Button("Disconnect") { model.stop(); pairingAttempt = false; discovery.search(model.transport) }
                     }
                 }.padding(24).frame(maxWidth: .infinity, alignment: .leading)
@@ -772,14 +775,31 @@ struct HostView: View {
         VStack(alignment: .leading, spacing: 16) {
             ConnectionPills(selection: $model.transport).disabled(pairingAttempt)
             pairingView
-            if model.mode == .keyboardMouse && !accessibilityAllowed {
-                Button("Allow keyboard & mouse control") { AccessibilityHelper.shared.show() }
-            } else if model.mode == .keyboardMouse && !model.globalInput && model.targetPID == nil {
-                Text("Open your selected game, or use the active app.").foregroundStyle(.secondary)
-                Button("Use active app") { model.globalInput = true }
-            } else if model.mode == .gamepad && !CableSession.gamepadAuthorized {
-                Text("Controller input is unavailable in this build.").foregroundStyle(.secondary)
-                Button("Use keyboard & mouse") { model.mode = .keyboardMouse }
+            inputRecoveryView
+        }
+    }
+
+    @ViewBuilder private var inputRecoveryView: some View {
+        if model.mode == .keyboardMouse && !accessibilityAllowed {
+            Text("Keyboard & mouse input needs Accessibility permission. This does not prevent connecting your iPhone.")
+                .foregroundStyle(.secondary)
+            Button("Allow keyboard & mouse control") { AccessibilityHelper.shared.show() }
+        } else if model.mode == .keyboardMouse && !model.globalInput && model.targetPID == nil {
+            Text("Open your selected game, or use the active app. This does not prevent connecting your iPhone.")
+                .foregroundStyle(.secondary)
+            Button("Use active app") { model.changeInputTarget(nil) }
+        } else if model.mode == .gamepad && !CableSession.gamepadAuthorized {
+            Text("Your phone can connect, but controller input is unavailable in this build. Choose a keyboard & mouse layout in Layout & mappings.")
+                .foregroundStyle(.secondary)
+            Button("Choose layout") { openSettings(.layouts) }
+        }
+        if model.update.connected && model.update.message.hasPrefix("Input unavailable:") {
+            Text(model.update.message).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
+            Button("Retry input") {
+                accessibilityAllowed = KeyboardMousePermissions.allowed
+                model.refreshApps()
+                // Rebuild output without disconnecting the phone or changing its selected layout.
+                model.changeInputTarget(model.globalInput ? nil : model.targetPID)
             }
         }
     }
@@ -878,7 +898,7 @@ struct HostView: View {
                         previousMode = model.mode; model.mode = .monitor; pairingAttempt = true; model.syncSetup(.pairing); model.start()
                     }
                 }.buttonStyle(PadActionStyle(prominent: true)).controlSize(.large)
-                    .disabled(isSettingUp ? (!connectionReady || (pairingAttempt && !model.update.connected)) : (!canStart || pairingAttempt))
+                    .disabled(isSettingUp ? (!connectionReady || (pairingAttempt && !model.update.connected)) : (!connectionReady || (pairingAttempt && model.running)))
             }
         }
     }
@@ -1140,7 +1160,7 @@ struct HostView: View {
                 else {
                     Button("Connect") {
                         accessibilityAllowed = KeyboardMousePermissions.allowed; model.refreshApps()
-                        if canStart { quickConnection = true; pairingAttempt = true; model.syncSetup(.play); model.start() }
+                        if connectionReady { quickConnection = true; pairingAttempt = true; model.syncSetup(.play); model.start() }
                         else { quickConnection = true; discovery.search(model.transport) }
                     }.buttonStyle(PadActionStyle(prominent: true))
                 }

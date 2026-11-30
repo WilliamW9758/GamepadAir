@@ -3,6 +3,18 @@ import Foundation
 import GamepadCore
 #endif
 
+/// Transport readiness is independent of game-output permissions and the saved input mode.
+/// Output is initialized only after the phone's validated layout arrives.
+public enum ConnectionReadiness {
+    public static func canConnect(transport: LinkTransport, pairingCode: String,
+                                  selectedPhone: String?, manualAddress: Bool, wirelessHost: String) -> Bool {
+        if transport == .usb { return true }
+        guard WirelessSettings.validCode(pairingCode) else { return false }
+        if let selectedPhone, !selectedPhone.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return true }
+        return transport == .wifi && manualAddress && !wirelessHost.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+}
+
 public struct HostUpdate {
     public let message: String
     public let connected: Bool

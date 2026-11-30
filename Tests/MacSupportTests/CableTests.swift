@@ -4,6 +4,30 @@ import GamepadCore
 @testable import MacSupport
 
 final class CableTests: XCTestCase {
+    func testUSBConnectionNeedsNoWirelessSelectionOrPairingCode() {
+        XCTAssertTrue(ConnectionReadiness.canConnect(transport: .usb, pairingCode: "", selectedPhone: nil,
+                                                     manualAddress: false, wirelessHost: ""))
+        XCTAssertTrue(ConnectionReadiness.canConnect(transport: .usb, pairingCode: "invalid", selectedPhone: "stale",
+                                                     manualAddress: true, wirelessHost: ""))
+    }
+
+    func testWirelessConnectionStillRequiresCodeAndDestination() {
+        for transport in [LinkTransport.wifi, .bluetooth] {
+            XCTAssertFalse(ConnectionReadiness.canConnect(transport: transport, pairingCode: "", selectedPhone: "phone",
+                                                          manualAddress: false, wirelessHost: ""))
+            XCTAssertFalse(ConnectionReadiness.canConnect(transport: transport, pairingCode: "123456", selectedPhone: nil,
+                                                          manualAddress: false, wirelessHost: ""))
+            XCTAssertTrue(ConnectionReadiness.canConnect(transport: transport, pairingCode: "123456", selectedPhone: "phone",
+                                                         manualAddress: false, wirelessHost: ""))
+        }
+        XCTAssertTrue(ConnectionReadiness.canConnect(transport: .wifi, pairingCode: "123456", selectedPhone: nil,
+                                                     manualAddress: true, wirelessHost: "192.168.1.2"))
+        XCTAssertFalse(ConnectionReadiness.canConnect(transport: .wifi, pairingCode: "123456", selectedPhone: nil,
+                                                      manualAddress: true, wirelessHost: "  "))
+        XCTAssertFalse(ConnectionReadiness.canConnect(transport: .bluetooth, pairingCode: "123456", selectedPhone: nil,
+                                                      manualAddress: true, wirelessHost: "192.168.1.2"))
+    }
+
     func testInitialWirelessFailureStopsAfterTwoAttemptsAndReturnsReason() {
         let finished = expectation(description: "Initial failure returns control to user")
         let lock = NSLock()
