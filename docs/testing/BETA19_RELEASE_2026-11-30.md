@@ -18,3 +18,9 @@ Backend region and username enforcement changes are not deployed by this binary 
 127 Swift tests passed. Owner approved the simplified Mac AI screen in local build19. Prior unsigned Mac/iPhone builds passed; release archive/export/signing evidence will be recorded below. Clean Mac, real NAT64/minimum-iOS runtime and disposable real-account deletion checks remain outstanding in the readiness audit.
 
 Local development installs previously used build1 and were replaced by the public build18 updater; local testing was corrected to build19. Public artifacts use explicit build19 archive settings.
+
+Both release archives passed resource checks as 1.0 (19). Mac export has Developer ID Application signature, hardened runtime, and passes strict signature verification. iPhone App Store export succeeded. First upload encountered Apple upload-operation network errors before transfer; retrying the same immutable archive.
+
+## Published Mac artifact
+
+iPhone upload retry succeeded; Apple is processing build19. Mac notarization completed and export/staple/Gatekeeper/DMG verification passed. Published beta19 DMG downloaded from GitHub and SHA256 matched `855e34227706feec755069b9fc7ec77beaeb8123eef623b8bace31d88e509ea2`. Signed Sparkle19 feed generated with existing production key, only after the asset was available. No fresh auto-update install from18 was performed in this release pass.
