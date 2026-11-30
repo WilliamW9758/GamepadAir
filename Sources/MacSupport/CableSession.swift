@@ -42,7 +42,9 @@ public final class CableSession {
     }
     private func nextCommandBytes() -> Data {
         lock.lock(); defer { lock.unlock() }
-        let part = Data(commandBytes.prefix(64)); commandBytes.removeFirst(part.count); return part
+        // Keep each batch bounded; BluetoothLink fragments at the negotiated MTU.
+        // Tiny 64-byte writes each waited for a BLE response even for a select command.
+        let part = Data(commandBytes.prefix(512)); commandBytes.removeFirst(part.count); return part
     }
     private var socket: InputLink?
     private let queue = DispatchQueue(label: "gamepad.cable", qos: .userInteractive)

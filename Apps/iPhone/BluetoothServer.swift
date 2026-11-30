@@ -85,6 +85,12 @@ final class BluetoothServer: NSObject, CBPeripheralManagerDelegate {
             if hello == expected { pairingAttempts.succeeded(); authenticated = true; onConnected?() }
         }
     }
+    /// At most three negotiated notifications per heartbeat; don't add a metadata
+    /// burst behind queued input on a slow link. Never drop button frames.
+    var metadataChunksPerHeartbeat: Int {
+        guard authenticated, let central, pending.isEmpty else { return 0 }
+        return min(16, max(1, (central.maximumUpdateValueLength * 3 - StateFrame.byteCount) / StateFrame.byteCount))
+    }
     func send(_ data: Data) {
         guard authenticated, !stopped else { return }
         let now = ProcessInfo.processInfo.systemUptime

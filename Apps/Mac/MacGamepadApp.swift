@@ -92,6 +92,8 @@ final class HostModel: ObservableObject {
     func syncSetup(_ stage: SetupStage) {
         setupStage = stage; session?.setSetupStage(stage)
     }
+    private var layoutCommandStartedAt: TimeInterval?
+    @Published var requestedLayoutID: String?
     @Published var layoutCommandID: String?
     @Published var layoutCommandNotice: String?
     func sendLayout(_ command: LayoutCommand) {
@@ -99,12 +101,13 @@ final class HostModel: ObservableObject {
         do {
             try session.sendLayoutCommand(command)
             pendingLibraryCommand = command
+            layoutCommandStartedAt = ProcessInfo.processInfo.systemUptime
             layoutCommandID = command.id; layoutCommandNotice = "Updating iPhone…"
             DispatchQueue.main.asyncAfter(deadline: .now() + 30) { [weak self] in
                 guard let self, self.layoutCommandID == command.id else { return }
-                self.layoutCommandID = nil; self.layoutCommandNotice = "No confirmation from iPhone. Check the connection before trying again."
+                self.layoutCommandID = nil; self.pendingLibraryCommand = nil; self.requestedLayoutID = nil; self.layoutCommandNotice = "No confirmation from iPhone. Check the connection before trying again."
             }
-        } catch { layoutCommandNotice = error.localizedDescription }
+        } catch { requestedLayoutID = nil; layoutCommandNotice = error.localizedDescription }
     }
     private var lastUIUpdate: TimeInterval = 0
     private var generation = UUID()
@@ -129,8 +132,21 @@ final class HostModel: ObservableObject {
             DispatchQueue.main.async {
                 guard let self, self.generation == token else { return }
                 let now = ProcessInfo.processInfo.systemUptime
-                let statusChanged = self.update.connected != event.connected || self.update.message != event.message || self.update.layout != event.layout
+                let layoutChanged = self.update.layout != event.layout
+                let statusChanged = self.update.connected != event.connected || self.update.message != event.message || layoutChanged
                 if let id = self.layoutCommandID, event.layout?.acknowledgment?.commandID == id {
+                    if let started = self.layoutCommandStartedAt {
+                        NSLog("Layout command %@ acknowledged in %.0f ms (success=%@)", self.pendingLibraryCommand?.action.rawValue ?? "unknown", (ProcessInfo.processInfo.systemUptime - started) * 1000, event.layout?.acknowledgment?.error == nil ? "yes" : "no")
+                        // Local diagnostics only: no layout content, names, or pairing credentials.
+                        let timing = "\(Date()) \(self.pendingLibraryCommand?.action.rawValue ?? "unknown") \(Int((ProcessInfo.processInfo.systemUptime - started) * 1000)) ms\n"
+                        let url = FileManager.default.temporaryDirectory.appendingPathComponent("gamepad-layout-switch-timing.log")
+                        if let handle = try? FileHandle(forWritingTo: url) {
+                            defer { try? handle.close() }
+                            try? handle.seekToEnd(); try? handle.write(contentsOf: Data(timing.utf8))
+                        } else { try? Data(timing.utf8).write(to: url) }
+
+                    }
+                    self.layoutCommandStartedAt = nil
                     self.layoutCommandID = nil
                     self.layoutCommandNotice = event.layout?.acknowledgment?.error ?? "Updated on iPhone"
                 }
@@ -142,7 +158,7 @@ final class HostModel: ObservableObject {
                 self.practiceWasPressed = pressed
                 if abs(Int(event.state.leftX)) > 4000 || abs(Int(event.state.leftY)) > 4000 { self.practiceMoved = true }
                 self.update = event
-                if event.connected, let snapshot = event.layout { self.receiveLibrarySnapshot(snapshot) }
+                if event.connected, layoutChanged, let snapshot = event.layout { self.receiveLibrarySnapshot(snapshot) }
                 if let type = event.layout?.layout.effectiveInputType, self.mode != .monitor, self.setupStage == .play {
                     let nextMode: OutputMode = type == .gamepad ? .gamepad : .keyboardMouse
                     if self.mode != nextMode { self.mode = nextMode }
@@ -175,7 +191,7 @@ final class HostModel: ObservableObject {
     }
     func suspendForSleep() {
         guard running else { return }
-        pendingLibraryCommand = nil; layoutCommandID = nil
+        pendingLibraryCommand = nil; layoutCommandID = nil; requestedLayoutID = nil
         session?.suspend()
         update = HostUpdate(message: "Mac asleep · reconnecting after wake", connected: false, state: .neutral, frames: 0)
     }
@@ -184,7 +200,7 @@ final class HostModel: ObservableObject {
         session?.resume()
     }
     func stop() {
-        pendingLibraryCommand = nil; layoutCommandID = nil
+        pendingLibraryCommand = nil; layoutCommandID = nil; requestedLayoutID = nil
         generation = UUID()
         session?.stop(); session = nil
         running = false
@@ -555,12 +571,13 @@ struct HostView: View {
         return layouts
     }
     private var mainLayoutPicker: some View {
+        VStack(alignment: .leading, spacing: 8) {
         HStack {
             Picker("Layout", selection: Binding(get: {
-                model.update.connected ? (model.update.layout?.layout.id ?? model.portable?.id ?? "") : (model.portable?.id ?? "")
+                model.update.connected ? (model.requestedLayoutID ?? model.update.layout?.layout.id ?? model.portable?.id ?? "") : (model.portable?.id ?? "")
             }, set: { id in
                 model.selectLibrary(id)
-                if model.update.connected, model.portable?.id == id { model.syncLibrarySelection() }
+                if model.update.connected, model.portable?.id == id { model.requestedLayoutID = id; model.syncLibrarySelection() }
             })) {
                 ForEach(mainScreenLayouts) { layout in
                     Text(layout.name + (mainScreenLayouts.filter { $0.name == layout.name }.count > 1 ? " · " + String(layout.id.prefix(6)) : ""))
@@ -568,12 +585,22 @@ struct HostView: View {
                         .disabled(model.layoutConflicts.contains { $0.mac.id == layout.id || $0.phone.id == layout.id })
                 }
             }.pickerStyle(.menu).frame(maxWidth: 360)
-                .disabled(mainScreenLayouts.isEmpty || (model.update.connected && model.layoutCommandID != nil))
+                .disabled(mainScreenLayouts.isEmpty)
                 .help("Choose a layout; when connected, it also switches your iPhone.")
+            if model.requestedLayoutID != nil {
+                ProgressView().controlSize(.small)
+                Text("Switching layout…").font(.callout).foregroundStyle(.secondary)
+            } else if let notice = model.layoutCommandNotice, notice != "Updated on iPhone", notice != "Updating iPhone…" {
+                Text(notice).font(.callout).foregroundStyle(.secondary)
+            }
             Spacer()
             if model.update.connected, let snapshot = model.update.layout, snapshot.layout.hasCursorSwitching {
                 Text(snapshot.layout.resolvedMode(snapshot.activeModeID).name).foregroundStyle(.secondary)
             }
+        }
+        if model.update.connected {
+            Text(model.update.message).font(.caption).foregroundStyle(.secondary)
+        }
         }.padding(.horizontal, 24).padding(.top, 20)
     }
     private var liveControllerView: some View {

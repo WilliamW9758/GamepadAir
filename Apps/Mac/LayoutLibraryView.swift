@@ -59,9 +59,9 @@ extension HostModel {
     func syncLibrarySelection() {
         guard update.connected, let layout = portable, !generatingLayouts.contains(layout.id), generationChoices[layout.id] == nil else { return }
         guard !layoutConflicts.contains(where: { $0.mac.id == layout.id || $0.phone.id == layout.id }) else {
-            profileNotice = "Choose which version to keep before syncing."; return
+            requestedLayoutID = nil; profileNotice = "Choose which version to keep before syncing."; layoutCommandNotice = profileNotice; return
         }
-        guard layoutCommandID == nil else { profileNotice = "Saved on Mac. Use Send to iPhone when the current update finishes."; return }
+        guard layoutCommandID == nil else { return }
         if let phone = phoneLayouts[layout.id] {
             let action: LayoutCommand.Action = phone.document == layout.document ? .select : .save
             sendLayout(LayoutCommand(action: action, layoutID: phone.id, baseEditRevision: phone.editRevision, document: action == .save ? layout.document : nil))
@@ -107,6 +107,10 @@ extension HostModel {
             if confirmed?.action == .save, snapshot.layout.id != id {
                 sendLayout(LayoutCommand(action: .select, layoutID: id, baseEditRevision: ack?.editRevision))
             }
+        }
+        if let requested = requestedLayoutID, layoutCommandID == nil {
+            if snapshot.layout.id == requested || (confirmed?.layoutID == requested && ack?.error != nil) { requestedLayoutID = nil }
+            else { selectLibrary(requested); syncLibrarySelection(); return }
         }
         if layoutCommandID == nil, let summary = snapshot.catalog.first(where: { phoneLayouts[$0.id]?.editRevision != $0.editRevision }) {
             sendLayout(LayoutCommand(action: .fetch, layoutID: summary.id, baseEditRevision: summary.editRevision))

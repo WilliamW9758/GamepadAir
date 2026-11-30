@@ -56,12 +56,15 @@ final class CableServer: ObservableObject {
     private var commandReceiver = LayoutCommandReceiver()
     private var snapshot: ControllerSnapshot?
     private var layoutChunks: [Data] = []
+    private var layoutTransferPausesInput = true
     func updateLayout(_ value: ControllerSnapshot) {
         guard snapshot != value else { return }
+        layoutTransferPausesInput = (!layoutChunks.isEmpty && layoutTransferPausesInput) || value.requiresInputPause(comparedTo: snapshot)
         snapshot = value
         layoutChunks = (try? LayoutTelemetry.chunks(value)) ?? []
     }
     private func restartLayoutTelemetry() {
+        layoutTransferPausesInput = true
         commandBuffer.removeAll(); commandReceiver = LayoutCommandReceiver()
         layoutChunks = snapshot.flatMap { try? LayoutTelemetry.chunks($0) } ?? []
     }
@@ -213,13 +216,13 @@ final class CableServer: ObservableObject {
     private func enqueue(_ pointerData: Data? = nil) {
         guard connected else { return }
         var safeState = state
-        if !layoutChunks.isEmpty { safeState.isPaused = true }
+        if !layoutChunks.isEmpty && layoutTransferPausesInput { safeState.isPaused = true }
         var data = layoutChunks.isEmpty ? (pointerData ?? StateFrame(sequence: sequence, state: safeState).encode()) : StateFrame(sequence: sequence, state: safeState).encode()
         sequence &+= 1
         // Keep input gated until the complete layout is applied, but do not
-        // throttle USB/TCP metadata to 16 payload bytes per heartbeat. BLE keeps
-        // its conservative pacing to respect notification backpressure.
-        for _ in 0..<min(layoutChunks.count, bluetooth == nil ? 16 : 1) {
+        // throttle metadata to 16 payload bytes per heartbeat. The BLE server
+        // fragments each bounded batch to its negotiated MTU and applies backpressure.
+        for _ in 0..<min(layoutChunks.count, bluetooth?.metadataChunksPerHeartbeat ?? 16) {
             var chunk = layoutChunks.removeFirst()
             for i in 0..<4 { chunk[8 + i] = UInt8(truncatingIfNeeded: sequence >> (8 * i)) }
             sequence &+= 1

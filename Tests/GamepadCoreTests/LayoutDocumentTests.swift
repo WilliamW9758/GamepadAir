@@ -2,6 +2,22 @@ import XCTest
 @testable import GamepadCore
 
 final class LayoutDocumentTests: XCTestCase {
+    func testBackgroundLibraryMetadataDoesNotPauseGameplay() throws {
+        let layout = LocalLayout(document: try fixture("gamepad-remapped"))
+        let original = DocumentLayoutSnapshot(layout: layout, activeModeID: layout.document.initialMode)
+        var metadata = original
+        metadata.catalog = [DocumentLayoutSummary(layout)]
+        metadata.acknowledgment = DocumentLayoutAcknowledgment(commandID: UUID().uuidString)
+        metadata.acknowledgment?.fetchedLayout = layout
+        XCTAssertFalse(metadata.requiresInputPause(comparedTo: original))
+        XCTAssertTrue(original.requiresInputPause(comparedTo: nil))
+        var changed = original
+        changed.layout.document.controllerStyle = layout.document.controllerStyle == "xbox" ? "playstation" : "xbox"
+        XCTAssertTrue(changed.requiresInputPause(comparedTo: original))
+        changed = original; changed.activeModeID = "different-mode"
+        XCTAssertTrue(changed.requiresInputPause(comparedTo: original))
+    }
+
     private var root: URL { URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent() }
     private func fixture(_ name: String = "keyboard-simple") throws -> LayoutDocument {
         try LayoutDocument.decode(Data(contentsOf: root.appendingPathComponent("docs/layout-format/fixtures/\(name).layout.json")))

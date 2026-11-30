@@ -10,6 +10,11 @@ public struct DocumentLayoutSnapshot: Codable, Equatable {
     public init(layout: LocalLayout, activeModeID: String, catalog: [DocumentLayoutSummary] = []) {
         self.layout = layout; self.activeModeID = activeModeID; self.catalog = catalog
     }
+    /// Catalog/acknowledgment updates do not change how live input is interpreted.
+    public func requiresInputPause(comparedTo previous: Self?) -> Bool {
+        guard let previous else { return true }
+        return activeModeID != previous.activeModeID || !layout.hasSameOutputConfiguration(as: previous.layout)
+    }
     public func validate() throws {
         guard protocolVersion == 6 else { throw LayoutDocumentError("Update Gamepad Air on both devices: layout sync versions differ") }
         guard UUID(uuidString: layout.id) != nil, catalog.count <= 500, Set(catalog.map(\.id)).count == catalog.count,
