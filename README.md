@@ -2,60 +2,52 @@
 
 # Gamepad Air
 
-**Your iPhone. Your Mac controller. Your layout.**
+**Your iPhone controls. Your Mac plays.**
 
-Xbox · PlayStation · Keyboard & mouse<br>
-USB · Wi-Fi · Bluetooth
+Turn your iPhone into a controller made for the way you play.
 
-**[Download for Mac](https://github.com/WilliamW9758/GamepadAir/releases/download/v1.0-beta.19/GamepadAir-1.0-build19.dmg)** · **[Join the iPhone beta](https://testflight.apple.com/join/ZaVJEpX3)**
+**[Download for Mac](https://github.com/WilliamW9758/GamepadAir/releases/download/v1.0-beta.19/GamepadAir-1.0-build19.dmg)** · **[Get the iPhone beta](https://testflight.apple.com/join/ZaVJEpX3)**
 
-[Report a bug](https://github.com/WilliamW9758/GamepadAir/issues) · [Roadmap](docs/RELEASE_PLAN.md)
+Free public beta · macOS 15+ · iOS 17+
+
+[Website](https://gamepadair.com) · [Release notes](https://github.com/WilliamW9758/GamepadAir/releases/tag/v1.0-beta.19) · [Technical guide](docs/TECHNICAL_GUIDE.md)
 
 </div>
 
-![Gamepad Air on Mac, mirroring a PlayStation touch layout from a connected iPhone Air](docs/screenshots/mac-controller.png)
+![A new way to play: an iPhone controller in your hands, with the game on your Mac](docs/images/play.png)
 
-### Make it yours
+## Your controls. Your way.
 
-- **Play your way.** Xbox or PlayStation emulation, or keyboard/mouse mappings with recorded shortcuts, combos, and tap/hold actions.
-- **Build your controller.** Arrange buttons, sticks, D-pads, radial menus, and rectangular trackpads on Mac or iPhone, with optional snapping and overlap feedback.
-- **See every input.** The Mac mirrors your phone’s layout and live controls. Layout changes sync between devices.
-- **Feel the feedback.** Adjustable button haptics and supported game rumble, with floating or fixed sticks.
-- **Keep your favorites.** Save, duplicate, switch, share, and delete layouts. No account needed for local play.
+Big buttons. Familiar sticks. Everything within reach. Start with Xbox, PlayStation, or keyboard & mouse controls, then move, resize, and map them to suit you.
 
-![Gamepad Air layout editor with the iPhone Air canvas and control settings](docs/screenshots/mac-layout-editor.png)
+Build on your Mac, fine-tune on your iPhone, and see your changes sync between them. Add D-pads, radial menus, trackpads, shortcuts, and haptic feedback.
 
-### Start testing
+![Customize a Gamepad Air layout on iPhone](docs/images/customize.png)
 
-Free public beta · **macOS 15+** · **iOS 17+**
+## Find your next layout.
 
-1. **[Download the Mac app](https://github.com/WilliamW9758/GamepadAir/releases/download/v1.0-beta.19/GamepadAir-1.0-build19.dmg)**, open the DMG, and drag **Gamepad Air** to Applications. Signed and notarized by Apple.
-2. **[Join the iPhone beta in TestFlight](https://testflight.apple.com/join/ZaVJEpX3)** and install Gamepad Air.
-3. Open both apps, connect your iPhone with a USB data cable, and follow setup. Keep the iPhone app open while playing.
+Browse community layouts in the Marketplace and save one to your collection. Have something different in mind? Describe your game and play style to get a starting layout with AI help, then make it your own.
 
-**Build 18 is available on Mac and iPhone TestFlight.** Update both devices before testing. No Xcode, Developer Mode, or account is needed for local play. Keyboard/mouse output needs Accessibility permission on Mac. Game compatibility and Steam Input settings vary.
+Local play and marketplace browsing need no account. Sharing layouts and AI-assisted creation use Sign in with Apple. AI generation is free during the beta, with usage limits.
 
-Mac build 14 can install this release through **Gamepad Air → Check for Updates**. Build 13 or earlier needs one manual download. Build 15 checks at launch and every six hours, with a quiet update notice; change preferences in General → Updates.
+## Connect your way.
 
-[Release notes](https://github.com/WilliamW9758/GamepadAir/releases/tag/v1.0-beta.19) · [Report a bug](https://github.com/WilliamW9758/GamepadAir/issues)
+Plug in with USB, or go wireless over Wi-Fi or Bluetooth. Keep your iPhone open, pick your layout, and play.
 
-### Community layouts
+![Connect Gamepad Air using USB, Wi-Fi, or Bluetooth](docs/images/connect.png)
 
-Browse and download layouts from the Mac Marketplace, or sign in with Apple to submit your own. AI-assisted creation on Mac searches the marketplace first, then creates a private draft if none fit. Sign in with Apple to try it: five generations per rolling three days, subject to shared capacity. Review generated mappings before playing.
+## Ready to play?
 
-### For developers
+1. **[Download Gamepad Air for Mac](https://github.com/WilliamW9758/GamepadAir/releases/download/v1.0-beta.19/GamepadAir-1.0-build19.dmg)** and drag it into Applications.
+2. **[Install the iPhone beta with TestFlight](https://testflight.apple.com/join/ZaVJEpX3).**
+3. Open both apps and follow the guided setup.
 
-Native Swift, SwiftUI, and UIKit. The Mac app uses [Sparkle](https://sparkle-project.org) for signed automatic updates; the core and iPhone app have no third-party package dependencies.
+**Current beta: build 19 on both devices.** The Mac app is signed and notarized, with automatic update support. No Xcode or Developer Mode required.
 
-[Build from source](docs/SETUP.md) · [Signing requirements](docs/AUTHORIZATION.md). Building virtual controller output requires Apple’s restricted virtual-HID entitlement.
-
-```sh
-swift test
-swift run gamepad-host --monitor
-```
-
-[Architecture](docs/ARCHITECTURE.md) · [Layout format](docs/layout-format/README.md) · [AWS plan](docs/AWS_LAYOUT_SERVICE.md) · [Validation](docs/VALIDATION.md) · [Privacy](docs/PRIVACY.md)
+[Setup & compatibility](docs/TECHNICAL_GUIDE.md#playing-the-beta) · [Report a bug](https://github.com/WilliamW9758/GamepadAir/issues) · [Privacy](docs/PRIVACY.md)
 
 ---
 
-[MIT licensed](LICENSE). Contributions and compatibility reports welcome. Gamepad Air is not affiliated with Apple, Microsoft, Sony, or the games used with it.
+Built natively for iPhone and Mac. Open source under the [MIT license](LICENSE). [Explore the code, architecture, and layout format →](docs/TECHNICAL_GUIDE.md#development)
+
+<sub>Product illustrations show example layouts and illustrative game scenery; games are not included. Gamepad Air is not affiliated with Apple, Microsoft, Sony, or the games used with it.</sub>
