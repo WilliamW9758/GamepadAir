@@ -1,0 +1,9 @@
+# Mac build 20 tester update — November 30, 2026
+
+Mac-only update for the login/AI and USB connection blockers. iPhone TestFlight build 19 remains compatible and unchanged. No layout/protocol version change, backend deployment, or App Store submission change.
+
+Source: a018f83, including 6a9bf51 (AI entry, production API default, restored session validation, browser-free local sign-out) and 5ce0929 (transport-only connection readiness and input recovery controls). Compiled app source/config/project files matched this commit; unrelated shared-checkout work was excluded from release commits.
+
+193 Swift tests passed. Real sign-in persisted from the previous app to the fixed test build; offline API recovery and browser-free sign-out passed. Physical iPhone Air USB Connect, button/stick delivery to macOS, neutral release, explicit Disconnect/Reconnect and unplug/replug automatic recovery passed. All 34 local layout records unchanged. See MAC_AI_AUTH_PLAYTEST_2026-11-30.md and MAC_CONNECTION_READINESS_2026-11-30.md. Fresh-machine/complete setup and every permission-denial case are not claimed physically tested.
+
+Release archives/logs: ~/PocketPad Backups/Beta 1.0-build20-2026-11-30/. Mac archive 1.0 (20) and resource checks passed. Apple notarization accepted. Notarized export, stapling validation, Developer ID/hardened runtime, Gatekeeper assessment and DMG verification passed. Published GitHub beta20 asset was downloaded and matched SHA256 1ea500bb6063e701eb6130f0c8d6fa022b81320b6cd879b43b499c2104da19b6. Sparkle feed generated with the existing production signing key after verifying the public artifact. README updated for Mac20/iPhone19. No fresh clean-Mac installation or actual updater-install cycle is claimed for this release. Website static download copy remains build19; existing users can obtain20 through the updater or the beta20 GitHub release.
