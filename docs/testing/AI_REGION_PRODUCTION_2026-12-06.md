@@ -2,7 +2,7 @@
 
 ## Status
 
-API and generation worker deployed together. Infrastructure and region-admission checks passed. **The final signed-in Mac → public HTTPS API → provider generation test remains pending Apple sign-in in Gamepad Air.** AWS deployment sign-in is complete and separate. No App Store release was performed.
+API and generation worker deployed together. Infrastructure and region-admission checks passed. **The signed-in Mac → public HTTPS API → provider generation → Mac editor test passed.** No App Store release was performed.
 
 ## Deployment
 
@@ -28,3 +28,15 @@ API and generation worker deployed together. Infrastructure and region-admission
 Root-only prior config/scripts/services are saved at `/etc/pocketpad/region-backup-20261206`. If rollback is needed, disable AI before restoring an older service that lacks region checks; do not silently remove enforcement while AI remains enabled. Preserve account limits and database contents.
 
 Country-only lookup is not VPN-resistant identity/location verification. Ukraine remains conservatively excluded because subdivision restrictions cannot be resolved by country-only data. Review provider regions when changing provider or policy. Neither this check nor the Mac release completes a fresh physical gameplay test.
+
+## Final signed-in generation test
+
+Completed December 6, 2026 after the user signed in to Gamepad Air. Submitted “Region verification — Chess” through the Mac New layout → Start with AI help → Agree & Create UI. The test requested a simple pointer, left/right click and Escape layout; no private user content was submitted.
+
+- Production request `4711d358-9da9-49eb-baca-ce6c2ec022c3`, created `2026-12-06T07:27:14.624230Z`, completed with status `succeeded`, source `generated`, no error, and a stored result.
+- Actual request admission recorded `US` with policy `anthropic-2026-11-12-v1`. The production worker completed a real provider call (`claude-sonnet-5-5`), not just a marketplace import.
+- Prompt and starter fields were cleared on completion. No token extraction, auth bypass, account-limit change, or public marketplace submission was used for this test.
+- Mac displayed “New layout ready” and rendered the returned Pointer / Right / Esc / Click controls in its editor. Save was disabled because the result was already saved. The test layout remains available for inspection.
+- The editor also displayed “2 controls overlap” at the connected 1,366 × 1,024 pt preview. Generation/integration succeeded, but this result is **not** a layout-quality or physical gameplay pass; overlap quality remains a separate improvement.
+
+All region rollout verification items are now complete within the evidence boundaries above. Actual foreign-country network egress was not used; rejected countries were tested on the production host with controlled request addresses and real country data.
