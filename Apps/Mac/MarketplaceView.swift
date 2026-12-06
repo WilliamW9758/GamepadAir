@@ -241,6 +241,7 @@ struct MarketplaceView: View {
             let client = try account.api
             let loaded = try await client.browse()
             guard version == account.catalogVersion else { return }
+            notice = nil
             listings = loaded.filter { !account.blockedCreators.contains($0.creator_id ?? "") }
             let validKeys = Set(listings.map(previewKey))
             previews = previews.filter { validKeys.contains($0.key) }
@@ -252,7 +253,10 @@ struct MarketplaceView: View {
                 }
             }
         }
-        catch { notice = "Could not load community layouts: " + error.localizedDescription }
+        catch {
+            guard !Task.isCancelled, version == account.catalogVersion else { return }
+            notice = "Could not load community layouts: " + error.localizedDescription
+        }
     }
 }
 

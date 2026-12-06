@@ -3,6 +3,42 @@ import GamepadCore
 @testable import MacSupport
 
 final class MarketplaceModerationTests: XCTestCase {
+    func testExpiredSessionDoesNotBlockPublicBrowseOrDownload() async throws {
+        var api = try MarketplaceAPI(baseURL: "http://localhost:8001")
+        api.signedIn = { true }
+        api.token = { throw MarketplaceAuthError("Expired", requiresSignIn: true) }
+        let document = try LocalLayoutCatalog.fresh().layouts[0].document.validatedData()
+        var calls = 0
+        api.send = { request in
+            calls += 1
+            XCTAssertNil(request.value(forHTTPHeaderField: "Authorization"))
+            return (request.url!.path.hasSuffix("download") ? document : Data((#"{"items":["# + self.listingJSON + "]}").utf8), 200)
+        }
+        let listings = try await api.browse()
+        XCTAssertEqual(listings.count, 1)
+        let copy = try await api.download(listings[0])
+        XCTAssertEqual(copy.provenance?.publicationID, "layout-1")
+        let creator = try await api.creatorLayouts("creator-1")
+        XCTAssertEqual(creator.items.count, 1)
+        XCTAssertEqual(calls, 3)
+    }
+    func testPublicReadsRecoverFrom401ButNeverBypass403() async throws {
+        var api = try MarketplaceAPI(baseURL: "http://localhost:8001")
+        api.signedIn = { true }; api.token = { "expired" }
+        var calls = 0
+        api.send = { request in
+            calls += 1
+            return request.value(forHTTPHeaderField: "Authorization") == nil
+                ? (Data(#"{"items":[]}"#.utf8), 200) : (Data(), 401)
+        }
+        let listings = try await api.browse()
+        XCTAssertTrue(listings.isEmpty)
+        XCTAssertEqual(calls, 2)
+        calls = 0
+        api.send = { _ in calls += 1; return (Data(), 403) }
+        do { _ = try await api.browse(); XCTFail("Permission denial must propagate") } catch {}
+        XCTAssertEqual(calls, 1)
+    }
     private let listingJSON = #"{"id":"layout-1","title":"Test","description":"Example","input_type":"gamepad","creator_id":"creator-1","current_revision":{"number":2,"digest":"abc"}}"#
     func testPublicReadsUseAuthenticationWhenSignedIn() async throws {
         var api = try MarketplaceAPI(baseURL: "http://localhost:8001")

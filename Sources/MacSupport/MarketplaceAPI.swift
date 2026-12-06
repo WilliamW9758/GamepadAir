@@ -187,6 +187,14 @@ public struct MarketplaceCatalogPage: Decodable {
     public let next_cursor: String?
 }
 extension MarketplaceAPI {
+    /// Public catalog reads remain available when a saved account session expires.
+    /// Do not retry permission denials or mutations as anonymous requests.
+    private func publicRead(_ path: String, query: [URLQueryItem] = []) async throws -> Data {
+        do { return try await request(path, authenticated: signedIn(), query: query) }
+        catch let error as MarketplaceAuthError where error.requiresSignIn {
+            return try await request(path, authenticated: false, query: query)
+        }
+    }
     public func creatorLayouts(_ creator: String, cursor: String? = nil) async throws -> MarketplaceCatalogPage {
         var next = cursor
         var visited = Set<String>()
@@ -197,7 +205,7 @@ extension MarketplaceAPI {
                 guard visited.insert(next).inserted else { throw MarketplaceAuthError("The server repeated a catalog page. Try again later.") }
                 query.append(URLQueryItem(name: "cursor", value: next))
             }
-            let page = try JSONDecoder().decode(MarketplaceCatalogPage.self, from: await request("v1/layouts", authenticated: signedIn(), query: query))
+            let page = try JSONDecoder().decode(MarketplaceCatalogPage.self, from: await publicRead("v1/layouts", query: query))
             // Older servers ignore creator_id. Filter their paginated results locally as a fallback.
             let items = page.items.filter { $0.creator_id == creator }
             if !items.isEmpty || page.next_cursor == nil { return MarketplaceCatalogPage(items: items, next_cursor: page.next_cursor) }
@@ -206,10 +214,10 @@ extension MarketplaceAPI {
     }
     public func browse() async throws -> [PublicListing] {
         struct Page: Decodable { let items: [PublicListing] }
-        return try JSONDecoder().decode(Page.self, from: await request("v1/layouts", authenticated: try await signedIn())).items
+        return try JSONDecoder().decode(Page.self, from: await publicRead("v1/layouts")).items
     }
     public func download(_ listing: PublicListing) async throws -> LocalLayout {
-        let data = try await request("v1/layouts/\(listing.id)/revisions/\(listing.current_revision.number)/download", authenticated: try await signedIn())
+        let data = try await publicRead("v1/layouts/\(listing.id)/revisions/\(listing.current_revision.number)/download")
         return try LocalLayout(document: LayoutDocument.decode(data), provenance: LayoutProvenance(publicationID: listing.id, revisionID: String(listing.current_revision.number), digest: listing.current_revision.digest))
     }
 }
