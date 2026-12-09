@@ -61,7 +61,7 @@ final class VirtualGamepadOutput: GamepadOutput {
             "Transport": "Virtual", "PrimaryUsagePage": 1, "PrimaryUsage": 5
         ]
         guard let device = IOHIDUserDeviceCreateWithProperties(kCFAllocatorDefault, properties as CFDictionary, 1) else {
-            throw LinkError.message("macOS refused virtual HID creation. Check the signing profile and any requested Accessibility permission.")
+            throw LinkError.message("macOS refused virtual HID creation. Check the app signing profile and restart Gamepad Air. Controller output does not require Steam or keyboard/mouse Accessibility permission.")
         }
         self.device = device
         IOHIDUserDeviceRegisterGetReportBlock(device) { [weak self] type, id, buffer, length in

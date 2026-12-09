@@ -148,6 +148,43 @@ final class CableTests: XCTestCase {
         wait(for: [connected], timeout: 1)
     }
 
+    func testCompletedSetupIsResentOnReconnectWhileEditorPausesInput() throws {
+        let (first, phone1) = try pair()
+        let (second, phone2) = try pair()
+        let lock = NSLock()
+        var attempts = 0
+        let session = CableSession(connect: {
+            lock.lock(); defer { lock.unlock() }
+            attempts += 1
+            return attempts == 1 ? first : second
+        }, output: { MonitorOutput() }, update: { _ in })
+        session.setOutputPaused(true)
+        session.setSetupStage(.play)
+        session.start()
+        defer { session.stop() }
+        _ = try phone1.readExactly(StateFrame.hello.count, timeout: 1)
+        try phone1.write(StateFrame(sequence: 0, state: .paused).encode())
+        XCTAssertEqual(try SetupStage(data: phone1.readExactly(4, timeout: 1)), .play)
+        phone1.interrupt()
+        _ = try phone2.readExactly(StateFrame.hello.count, timeout: 3)
+        try phone2.write(StateFrame(sequence: 0, state: .paused).encode())
+        XCTAssertEqual(try SetupStage(data: phone2.readExactly(4, timeout: 1)), .play)
+    }
+
+    func testLateSetupCompletionReleasesPhoneWithoutRestartingConnection() throws {
+        let (reader, phone) = try pair()
+        let session = CableSession(connect: { reader }, output: { MonitorOutput() }, update: { _ in })
+        session.setOutputPaused(true)
+        session.setSetupStage(.controls)
+        session.start()
+        defer { session.stop() }
+        _ = try phone.readExactly(StateFrame.hello.count, timeout: 1)
+        XCTAssertEqual(try SetupStage(data: phone.readExactly(4, timeout: 1)), .controls)
+        session.setSetupStage(.play)
+        try phone.write(StateFrame(sequence: 0, state: .paused).encode())
+        XCTAssertEqual(try SetupStage(data: phone.readExactly(4, timeout: 1)), .play)
+    }
+
     func testEditorPauseKeepsHeartbeatAliveAndResumesSameConnection() throws {
         let (reader, writer) = try pair()
         let resumed = expectation(description: "Input resumes on the existing link")

@@ -233,7 +233,7 @@ struct PhoneGamepadApp: App {
             .background { PadBackdrop() }
             .tint(PadAppearance.accent)
             .statusBarHidden().persistentSystemOverlays(.hidden).defersSystemGestures(on: .all)
-            .fullScreenCover(isPresented: $tour, onDismiss: release) { PhoneOnboarding(server: server) { tourComplete = true; tour = false; release(); UsageDiagnostics.shared.record(.setupCompleted) } }
+            .fullScreenCover(isPresented: $tour, onDismiss: release) { PhoneOnboarding(server: server) { finishPhoneSetup() } }
             .sheet(isPresented: $settings, onDismiss: release) { settingsView }
             .sheet(isPresented: $buttonOptions, onDismiss: release) { buttonOptionsView }
             .sheet(isPresented: $naming) {
@@ -252,7 +252,7 @@ struct PhoneGamepadApp: App {
             .onChange(of: settings) { _, _ in release() }
             .onChange(of: naming) { _, _ in release() }
             .onChange(of: server.setupStage) { _, stage in
-                if stage == .play && server.connected { connectionScreen = false; release() }
+                if stage == .play && server.connected { finishPhoneSetup() }
                 if stage == .practice || stage == .controls { connectionScreen = false; tour = true; release() }
             }
             .onChange(of: server.connected) { wasConnected, connected in
@@ -261,7 +261,7 @@ struct PhoneGamepadApp: App {
                     if connected { UsageDiagnostics.shared.record(.connectionConnected, transport: transport) }
                     else if wasConnected { UsageDiagnostics.shared.record(.phoneConnectionEnded, transport: transport) }
                 }
-                if connected && server.setupStage == .play { connectionScreen = false; release() }
+                if connected && server.setupStage == .play { finishPhoneSetup() }
                 else if wasConnected && phase == .active && !tour && !settings && !editing && !naming {
                     connectionScreen = true; release()
                 }
@@ -653,6 +653,15 @@ struct PhoneGamepadApp: App {
         release()
     }
     private func toggleMode() { guard layout.hasCursorSwitching else { return }; layouts.selectMode(layout.document.nextMode(after: modeID)); selectedID = nil; release() }
+    private func finishPhoneSetup() {
+        let wasInSetup = tour || !tourComplete
+        tourComplete = true
+        tour = false
+        connectionScreen = false
+        release()
+        if wasInSetup { UsageDiagnostics.shared.record(.setupCompleted) }
+    }
+
     private func release() {
         layouts.endEdit()
         server.setPointerMode(mode.cursor ? .cursor : .aim)

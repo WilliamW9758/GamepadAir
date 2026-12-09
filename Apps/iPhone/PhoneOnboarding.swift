@@ -61,6 +61,9 @@ struct PhoneOnboarding: View {
         .tint(PadAppearance.accent).interactiveDismissDisabled()
         .onAppear { followMac(server.setupStage) }
         .onChange(of: server.setupStage) { _, stage in followMac(stage) }
+        .onChange(of: server.connected) { _, connected in
+            if connected { followMac(server.setupStage) }
+        }
         .onChange(of: step) { _, _ in offset = .zero; pressed = false; server.update(.paused) }
         .onDisappear { server.update(.paused) }
     }

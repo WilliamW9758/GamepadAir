@@ -448,11 +448,13 @@ struct HostView: View {
         .modifier(DiagnosticsConsentModifier {
             model.refreshApps()
             model.resumeGenerations()
+            if !isSettingUp { model.syncSetup(.play) }
             if isSettingUp { UsageDiagnostics.shared.record(.setupStarted) }
             UsageDiagnostics.shared.checkInstalledUpdate()
         })
         .onChange(of: isSettingUp) { _, settingUp in
             UsageDiagnostics.shared.record(settingUp ? .setupStarted : .setupCompleted)
+            if !settingUp { model.syncSetup(.play) }
         }
         .sheet(isPresented: $newLayoutPrompt) {
             if let id = newGenerationLayoutID {
@@ -519,6 +521,9 @@ struct HostView: View {
             sawButton = sawButton || state.buttons & PadButton.south.mask != 0
         }
         .onChange(of: model.update.connected) { _, connected in
+            // A returning Mac must release a newly installed phone from its walkthrough,
+            // even if this connection did not go through the setup buttons.
+            if connected && !isSettingUp { model.syncSetup(.play) }
             if connected && !isSettingUp && quickConnection && pairingAttempt {
                 pairingAttempt = false
                 quickConnection = false
@@ -599,7 +604,6 @@ struct HostView: View {
                 model.update.connected ? (model.requestedLayoutID ?? model.update.layout?.layout.id ?? model.portable?.id ?? "") : (model.portable?.id ?? "")
             }, set: { id in
                 model.selectLibrary(id)
-                if model.update.connected, model.portable?.id == id { model.requestedLayoutID = id; model.syncLibrarySelection() }
             })) {
                 ForEach(mainScreenLayouts) { layout in
                     Text(layout.name + (mainScreenLayouts.filter { $0.name == layout.name }.count > 1 ? " (" + String((mainScreenLayouts.filter { $0.name == layout.name }.firstIndex { $0.id == layout.id } ?? 0) + 1) + ")" : ""))

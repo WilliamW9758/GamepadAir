@@ -17,7 +17,7 @@ extension HostModel {
     }
     func selectLibrary(_ id: String) {
         unreadGeneratedLayouts.remove(id)
-        do { try layoutStore?.select(id); refreshLibrary() }
+        do { try layoutStore?.select(id); refreshLibrary(); syncLibrarySelection() }
         catch { profileNotice = error.localizedDescription }
     }
     func createLibrary(_ layout: LocalLayout, aiPrompt: String? = nil) {
@@ -61,7 +61,14 @@ extension HostModel {
         guard !layoutConflicts.contains(where: { $0.mac.id == layout.id || $0.phone.id == layout.id }) else {
             requestedLayoutID = nil; profileNotice = "Choose which version to keep before syncing."; layoutCommandNotice = profileNotice; return
         }
+        // Retain the newest selection while an earlier command or catalog fetch finishes.
+        requestedLayoutID = layout.id
         guard layoutCommandID == nil else { return }
+        if let current = update.layout?.layout, current.id == layout.id, current.document == layout.document {
+            requestedLayoutID = nil
+            layoutCommandNotice = "Updated on iPhone"
+            return
+        }
         if let phone = phoneLayouts[layout.id] {
             let action: LayoutCommand.Action = phone.document == layout.document ? .select : .save
             sendLayout(LayoutCommand(action: action, layoutID: phone.id, baseEditRevision: phone.editRevision, document: action == .save ? layout.document : nil))
@@ -83,6 +90,9 @@ extension HostModel {
             guard let store = layoutStore else { return }
             if phone.isPreset && store.catalog.layouts.contains(where: { $0.isPreset && $0.id != phone.id && $0.document == phone.document }) { return }
             let local = store.catalog.layouts.first { $0.id == phone.id } ?? store.catalog.layouts.first { !$0.isPreset && !phone.isPreset && $0.name.caseInsensitiveCompare(phone.name) == .orderedSame }
+            // A save can finish after the user saves another edit. Keep the newer
+            // local document; the acknowledged phone revision is the next save base.
+            if let local, accepted, let sent = confirmed?.document, local.document != sent { return }
             if let local, local.document != phone.document, !accepted {
                 if !layoutConflicts.contains(where: { $0.id == phone.id && $0.mac == local && $0.phone == phone }) {
                     layoutConflicts.removeAll { $0.id == phone.id }
@@ -104,13 +114,14 @@ extension HostModel {
         if let fetched = ack?.fetchedLayout { ingest(fetched) }
         if accepting, let id = ack?.layoutID {
             layoutConflicts.removeAll { $0.phone.id == id }
-            if confirmed?.action == .save, snapshot.layout.id != id {
+            if confirmed?.action == .save, snapshot.layout.id != id,
+               requestedLayoutID == nil || requestedLayoutID == id {
                 sendLayout(LayoutCommand(action: .select, layoutID: id, baseEditRevision: ack?.editRevision))
             }
         }
         if let requested = requestedLayoutID, layoutCommandID == nil {
-            if snapshot.layout.id == requested || (confirmed?.layoutID == requested && ack?.error != nil) { requestedLayoutID = nil }
-            else { selectLibrary(requested); syncLibrarySelection(); return }
+            if (snapshot.layout.id == requested && snapshot.layout.document == portable?.document) || (confirmed?.layoutID == requested && ack?.error != nil) { requestedLayoutID = nil }
+            else { selectLibrary(requested); return }
         }
         if layoutCommandID == nil, let summary = snapshot.catalog.first(where: { phoneLayouts[$0.id]?.editRevision != $0.editRevision }) {
             sendLayout(LayoutCommand(action: .fetch, layoutID: summary.id, baseEditRevision: summary.editRevision))
@@ -128,7 +139,7 @@ extension HostModel {
                 layoutConflicts.removeAll { $0.id == conflict.id }; libraryEditorID = UUID(); refreshLibrary(); syncLibrarySelection()
             } else {
                 try store.receive(conflict.phone, replacing: conflict.mac.id, select: true)
-                layoutConflicts.removeAll { $0.id == conflict.id }; libraryEditorID = UUID(); refreshLibrary()
+                layoutConflicts.removeAll { $0.id == conflict.id }; libraryEditorID = UUID(); refreshLibrary(); syncLibrarySelection()
             }
         } catch { profileNotice = error.localizedDescription }
     }
@@ -139,7 +150,7 @@ extension HostModel {
                 try layoutStore?.receive(copy)
             }
             try layoutStore?.receive(conflict.phone)
-            layoutConflicts.removeAll { $0.id == conflict.id }; libraryEditorID = UUID(); refreshLibrary()
+            layoutConflicts.removeAll { $0.id == conflict.id }; libraryEditorID = UUID(); refreshLibrary(); syncLibrarySelection()
         } catch { profileNotice = error.localizedDescription }
     }
 }
@@ -216,7 +227,9 @@ struct LayoutLibraryView: View {
                         Spacer()
                         Button("Duplicate") { duplicate(layout) }
                         Button("Delete…", role: .destructive) { delete(layout) }.disabled(layout.isPreset)
-                        if model.update.connected { Button("Send to iPhone") { model.syncLibrarySelection() }.disabled(model.layoutCommandID != nil) }
+                        if model.update.connected && model.requestedLayoutID != nil {
+                            ProgressView().controlSize(.small).help("Updating iPhone…")
+                        }
                     }.padding(16)
                     Text(notification ?? "Saved on Mac.")
                         .font(.callout)
@@ -377,7 +390,10 @@ extension HostModel {
                             self.refreshLibrary()
                             if self.portable?.id == id { self.libraryEditorID = UUID() }
                             self.profileNotice = job.result_source == "marketplace" ? "Marketplace layout added to your library." : "Generated layout added to your library."
-                            // Results stay private and are not automatically sent as active game input.
+                            // Only the selected result follows the current editor to the phone.
+                            // Output remains paused while the Mac editor is open.
+                            self.generatingLayouts.remove(id)
+                            if self.portable?.id == id { self.syncLibrarySelection() }
                             return
                         }
                         guard ["queued", "running"].contains(job.status) else { throw MarketplaceAuthError("Unexpected generation status.") }
