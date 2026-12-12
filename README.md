@@ -6,11 +6,11 @@
 
 Turn your iPhone into a controller made for the way you play.
 
-**[Download for Mac](https://github.com/WilliamW9758/GamepadAir/releases/download/v1.0-beta.21/GamepadAir-1.0-build21.dmg)** · **[Get the iPhone beta](https://testflight.apple.com/join/ZaVJEpX3)**
+**[Download for Mac](https://github.com/WilliamW9758/GamepadAir/releases/download/v1.0-beta.22/GamepadAir-1.0-build22.dmg)** · **[Get the iPhone beta](https://testflight.apple.com/join/ZaVJEpX3)**
 
 Free public beta · macOS 15+ · iOS 17+
 
-[Website](https://gamepadair.com) · [Release notes](https://github.com/WilliamW9758/GamepadAir/releases/tag/v1.0-beta.21) · [Technical guide](docs/TECHNICAL_GUIDE.md)
+[Website](https://gamepadair.com) · [Release notes](https://github.com/WilliamW9758/GamepadAir/releases/tag/v1.0-beta.22) · [Technical guide](docs/TECHNICAL_GUIDE.md)
 
 </div>
 
@@ -38,11 +38,11 @@ Plug in with USB, or go wireless over Wi-Fi or Bluetooth. Keep your iPhone open,
 
 ## Ready to play?
 
-1. **[Download Gamepad Air for Mac](https://github.com/WilliamW9758/GamepadAir/releases/download/v1.0-beta.21/GamepadAir-1.0-build21.dmg)** and drag it into Applications.
+1. **[Download Gamepad Air for Mac](https://github.com/WilliamW9758/GamepadAir/releases/download/v1.0-beta.22/GamepadAir-1.0-build22.dmg)** and drag it into Applications.
 2. **[Install the iPhone beta with TestFlight](https://testflight.apple.com/join/ZaVJEpX3).**
 3. Open both apps and follow the guided setup.
 
-**Current beta: Mac build 21 with iPhone and iPad build 20.** The Mac app is signed and notarized, with automatic update support. No Xcode or Developer Mode required.
+**Current beta: Mac build 22 with iPhone and iPad build 22.** The Mac app is signed and notarized, with automatic update support. No Xcode or Developer Mode required.
 
 [Setup & compatibility](docs/TECHNICAL_GUIDE.md#playing-the-beta) · [Report a bug](https://github.com/WilliamW9758/GamepadAir/issues) · [Privacy](docs/PRIVACY.md)
 
